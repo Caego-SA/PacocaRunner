@@ -208,6 +208,35 @@ jobs:
 
       - run: mv apk/PacocaAdventure.apk site/pacoca-adventure.apk
 
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      # O GitHub Pages deixa o index.html em cache por até 10 minutos. Quem abriu
+      # o jogo antes desta publicação ainda recebe o index.html antigo, que pede o
+      # pacote antigo (index-<commit anterior>.pck). Por isso o pacote que está no
+      # ar agora continua no site novo, junto com o novo.
+      - name: Manter o pacote da publicação anterior
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request
+          base = os.environ["SITE_URL"].rstrip("/")
+          try:
+              html = urllib.request.urlopen(base + "/index.html", timeout=30).read().decode("utf-8")
+              match = re.search(r"const GODOT_CONFIG = (\{.*?\});", html)
+              old = json.loads(match.group(1)).get("mainPack") if match else None
+              if not old or "/" in old or old == "index.pck":
+                  raise SystemExit("nenhum pacote anterior para manter")
+              urllib.request.urlretrieve(base + "/" + old, os.path.join("site", old))
+              print("pacote anterior mantido:", old)
+          except SystemExit as reason:
+              print(reason)
+          except Exception as error:
+              # primeira publicação ou site fora do ar: segue sem o pacote antigo
+              print("não deu para baixar o pacote anterior:", error)
+          PY
+
       # O navegador guarda o index.pck (o jogo em si) e podia seguir abrindo a
       # versão antiga mesmo com Ctrl+F5. Cada publicação dá um nome novo ao
       # pacote (index-<commit>.pck) e o index.html passa a pedir esse nome.
