@@ -15,10 +15,15 @@ const FAST_FALL_VELOCITY := -14.0 ## ao apertar deslizar no ar
 const SLIDE_TIME := 0.7 ## segundos de barriga no chão
 const HITBOX_SIZE := Vector3(0.7, 1.0, 1.2)
 const SLIDE_HITBOX_SIZE := Vector3(0.7, 0.45, 1.2)
-const SLIDE_SCALE := Vector3(1.15, 0.5, 1.1)
 const LEAN_AMOUNT := 0.12 ## inclinação ao trocar de faixa
-const BOB_HEIGHT := 0.08 ## pulinho da corrida
-const BOB_SPEED := 1.6 ## passadas por metro percorrido
+const RUN_ANIM_SPEED_MIN := 1.0 ## velocidade da animação de corrida no começo
+const RUN_ANIM_SPEED_MAX := 1.6 ## velocidade da animação na velocidade máxima
+const ANIM_BLEND := 0.1 ## segundos de mistura entre animações
+const ANIM_IDLE := &"idle"
+const ANIM_RUN := &"run"
+const ANIM_JUMP := &"jump"
+const ANIM_SLIDE := &"slide"
+const ANIM_CRASH := &"crash"
 const TURN_EARLY := 8.0 ## metros antes do centro da curva em que já dá para virar
 const WALL_MARGIN := 0.6 ## distância do muro em que conta a batida
 const YAW_SMOOTH := 12.0 ## suavização do giro na curva
@@ -43,13 +48,17 @@ var _slide_timer := 0.0
 var _slide_after_landing := false
 
 @onready var _visual: Node3D = $Visual
+@onready var _animation: AnimationPlayer = $Visual/Model/AnimationPlayer
 @onready var _hitbox: Area3D = $Hitbox
 @onready var _hitbox_shape: CollisionShape3D = $Hitbox/Shape
 
 
 func _ready() -> void:
 	_hitbox.area_entered.connect(_on_area_entered)
+	GameState.state_changed.connect(_on_state_changed)
+	GameState.speed_changed.connect(_on_speed_changed)
 	_set_slide_hitbox(false)
+	_play(ANIM_IDLE)
 
 
 ## Coloca a Paçoca num segmento, alguns metros depois do começo.
@@ -126,9 +135,7 @@ func _update_vertical(delta: float) -> void:
 				_vertical_speed = 0.0
 			else:
 				_world_y = ground
-				if mode == Mode.RUNNING:
-					_visual.position.y = absf(sin(GameState.distance * BOB_SPEED)) * BOB_HEIGHT
-				else:
+				if mode == Mode.SLIDING:
 					_slide_timer -= delta
 					if _slide_timer <= 0.0:
 						_end_slide()
@@ -190,7 +197,7 @@ func _jump() -> void:
 		_end_slide()
 	mode = Mode.AIR
 	_vertical_speed = JUMP_VELOCITY
-	_visual.position.y = 0.0
+	_play(ANIM_JUMP)
 
 
 func _slide() -> void:
@@ -208,19 +215,20 @@ func _land(ground: float) -> void:
 	if _slide_after_landing:
 		_slide_after_landing = false
 		_start_slide()
+	else:
+		_play(ANIM_RUN)
 
 
 func _start_slide() -> void:
 	mode = Mode.SLIDING
 	_slide_timer = SLIDE_TIME
-	_visual.position.y = 0.0
-	_visual.scale = SLIDE_SCALE
+	_play(ANIM_SLIDE)
 	_set_slide_hitbox(true)
 
 
 func _end_slide() -> void:
 	mode = Mode.RUNNING
-	_visual.scale = Vector3.ONE
+	_play(ANIM_RUN)
 	_set_slide_hitbox(false)
 
 
@@ -252,7 +260,30 @@ func _stumble() -> void:
 
 func _die(reason: String) -> void:
 	mode = Mode.DEAD
-	_visual.scale = Vector3.ONE
-	_visual.rotation.z = PI / 2.0 # tomba de lado (animação de verdade na Fase 3)
-	_visual.position.y = 0.35
+	_play(ANIM_CRASH)
+	_visual.rotation.z = PI / 2.0 # tomba de lado
+	_visual.position.y = 0.3
 	GameState.end_run(reason)
+
+
+func _play(animation: StringName) -> void:
+	_animation.play(animation, ANIM_BLEND)
+	_animation.speed_scale = _run_anim_speed() if animation == ANIM_RUN else 1.0
+
+
+func _run_anim_speed() -> float:
+	return lerpf(RUN_ANIM_SPEED_MIN, RUN_ANIM_SPEED_MAX, GameState.difficulty())
+
+
+func _on_state_changed(state: GameState.State) -> void:
+	match state:
+		GameState.State.MENU:
+			_play(ANIM_IDLE)
+		GameState.State.RUNNING:
+			if mode == Mode.RUNNING and _animation.current_animation != ANIM_RUN:
+				_play(ANIM_RUN)
+
+
+func _on_speed_changed(_speed: float) -> void:
+	if _animation.current_animation == ANIM_RUN:
+		_animation.speed_scale = _run_anim_speed()

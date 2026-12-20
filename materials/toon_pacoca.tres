@@ -1,11 +1,13 @@
 [gd_resource type="ShaderMaterial" format=3]
 
 [ext_resource type="Shader" path="res://shaders/toon.gdshader" id="1_toon"]
+[ext_resource type="Texture2D" path="res://assets/textures/pacoca_albedo.png" id="2_albedo"]
 
 [resource]
 render_priority = 0
 shader = ExtResource("1_toon")
-shader_parameter/albedo = Color(0.890, 0.643, 0.392, 1)
+shader_parameter/albedo = Color(1, 1, 1, 1)
+shader_parameter/albedo_texture = ExtResource("2_albedo")
 shader_parameter/rim_amount = 0.35
-shader_parameter/paint_noise = 0.06
-shader_parameter/paint_scale = 6.0
+shader_parameter/specular_amount = 0.1
+shader_parameter/paint_noise = 0.0
