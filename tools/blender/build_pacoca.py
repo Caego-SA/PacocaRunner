@@ -6,7 +6,7 @@ Rodar com o Blender 5.0 (ou o módulo bpy 5.0 do PyPI):
 
 Saídas:
     assets/models/pacoca.glb             malha + esqueleto + animações
-    assets/textures/pacoca_albedo.png    textura pintada (512 px)
+    assets/textures/pacoca_albedo.png    textura pintada (1024 px)
 
 Tudo é procedural para o modelo poder ser ajustado mexendo nos números
 abaixo e rodando de novo. Eixos do Blender: X para a direita da Paçoca,
@@ -23,7 +23,7 @@ from mathutils import Euler, Matrix, Quaternion, Vector
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 GLB_PATH = os.path.join(ROOT, "assets", "models", "pacoca.glb")
 TEXTURE_PATH = os.path.join(ROOT, "assets", "textures", "pacoca_albedo.png")
-TEXTURE_SIZE = 512
+TEXTURE_SIZE = 1024
 BODY_TRIANGLES = 5200  # meta para o corpo; o resto vem das orelhas, olhos e bandana
 FPS = 30
 
@@ -32,10 +32,13 @@ FAWN = "#E3A464"
 FAWN_BACK = "#C27C40"
 BELLY = "#F4D2A2"
 MUZZLE = "#4A3328"
-NOSE = "#2A1A14"
+NOSE = "#33221B"
+NOSTRIL = "#0D0705"
+MOUTH = "#24150F"
 EAR_OUT = "#5A3B2C"
 EAR_IN = "#F2A9A3"
-IRIS = "#7A4520"
+IRIS = "#8A4E22"
+IRIS_GLOW = "#D9973F"
 PUPIL = "#1E120C"
 PAD = "#3E2B24"
 BANDANA = "#D93F7E"
@@ -44,7 +47,9 @@ TONGUE = "#F07A8A"
 WRINKLE = "#B9773F"
 
 # Partes (índice de material provisório, usado para pintar e para os pesos)
-PART_BODY, PART_EAR_L, PART_EAR_R, PART_EYE_L, PART_EYE_R, PART_NOSE, PART_BANDANA, PART_TONGUE = range(8)
+(PART_BODY, PART_EAR_L, PART_EAR_R, PART_EYE_L, PART_EYE_R, PART_NOSE, PART_BANDANA, PART_TONGUE,
+ PART_LID_L, PART_LID_R) = range(10)
+PART_COUNT = 10
 
 
 def hex_rgb(h):
@@ -60,6 +65,9 @@ def reset_scene():
 
 
 # ---------------------------------------------------------------- corpo
+TOE_SPREAD = (-0.052, 0.0, 0.052)  # deslocamento lateral de cada dedinho
+TOE_REACH = 0.115  # quanto os dedinhos ficam à frente do centro da pata
+TOE_RADIUS = 0.046
 def add_ball(mb, co, radius, size=None, rot=None, stiffness=2.0, kind="ELLIPSOID", negative=False):
     el = mb.elements.new(type=kind)
     el.co = co
@@ -100,9 +108,10 @@ def build_body():
         for y, x in ((0.22, 0.16), (-0.3, 0.17)):
             add_ball(mb, (x * side, y, 0.24), 0.1, (0.14, 1.0, 1.0), rot=(0, 90, 0), kind="CAPSULE", stiffness=2.0)
             add_ball(mb, (x * side, y + 0.035, 0.055), 0.095, (1.0, 1.3, 0.7), stiffness=2.2)
+            # três dedinhos gordinhos na frente de cada pata
+            for dx in TOE_SPREAD:
+                add_ball(mb, (x * side + dx, y + TOE_REACH, 0.04), TOE_RADIUS, (0.8, 1.0, 0.8), stiffness=2.3)
         add_ball(mb, (0.16 * side, -0.27, 0.36), 0.19, (0.8, 1.1, 1.1), stiffness=1.8)
-    # rabinho curto
-
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
     mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph))
@@ -161,7 +170,7 @@ def set_part(obj, part):
     # um material provisório por parte, na mesma ordem em todo objeto, para o
     # índice sobreviver ao join
     if not PART_MATERIALS:
-        for i in range(PART_TONGUE + 1):
+        for i in range(PART_COUNT):
             PART_MATERIALS.append(bpy.data.materials.new("part_%d" % i))
     obj.data.materials.clear()
     for m in PART_MATERIALS:
@@ -290,17 +299,52 @@ def build_bandana(body):
     return [band, flap]
 
 
+EYE_SIZE = (0.068, 0.06, 0.072)
+EYE_YAW = 22  # os olhos olham um pouco para os lados
+LID_SIZE = (0.076, 0.07, 0.079)  # casca da pálpebra, um pouco maior que o olho
+LID_REST = 52  # graus: a pálpebra de cima cobre o olho acima desta elevação
+TONGUE_OFFSET = Vector((0.02, -0.04, -0.11))  # da ponta do nariz até o meio da língua
+
+
+def lid_matrix(side):
+    center, _ = FEATURES["eye.L" if side < 0 else "eye.R"]
+    return (Matrix.Translation(center)
+            @ Matrix.Rotation(math.radians(EYE_YAW * side), 4, "Z")
+            @ Matrix.Diagonal(Vector(LID_SIZE).to_4d()))
+
+
+def build_lid(side):
+    """Pálpebra de cima: meia casca em volta do olho, girada pelo osso lid.L/lid.R para piscar."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=18, v_segments=12, radius=1.0)
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0),
+                           plane_no=(0, 0, 1), clear_inner=True)
+    # inclina a casca para trás: a frente do olho fica aberta abaixo de LID_REST graus
+    bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(LID_REST), 3, "X"))
+    m = lid_matrix(side)
+    FEATURES["lid_matrix.L" if side < 0 else "lid_matrix.R"] = m.copy()
+    obj = mesh_object("Lid", bm, PART_LID_L if side < 0 else PART_LID_R, m)
+    solid = obj.modifiers.new("Solidify", "SOLIDIFY")
+    solid.thickness = 0.12  # em unidades da casca (antes da escala)
+    solid.offset = -1.0
+    apply_modifiers(obj)
+    set_part(obj, PART_LID_L if side < 0 else PART_LID_R)
+    return obj
+
+
 def build_details(body):
     find_features(body)
     parts = [build_ear(-1), build_ear(1)]
     for key, part, side in (("eye.L", PART_EYE_L, -1), ("eye.R", PART_EYE_R, 1)):
         center, _ = FEATURES[key]
-        parts.append(sphere("Eye", part, center, (0.068, 0.05, 0.072), rot=(0, 0, 22 * side)))
+        parts.append(sphere("Eye", part, center, EYE_SIZE, rot=(0, 0, EYE_YAW * side), segments=18, rings=12))
+        parts.append(build_lid(side))
     nose, _ = FEATURES["nose"]
-    parts.append(sphere("Nose", PART_NOSE, nose + Vector((0, -0.004, 0.0)), (0.07, 0.04, 0.042), segments=14, rings=8))
-    # linguinha para fora, caindo do lado esquerdo da boca
-    mouth = nose + Vector((0.02, -0.04, -0.11))
-    parts.append(sphere("Tongue", PART_TONGUE, mouth, (0.04, 0.025, 0.055), rot=(18, 0, -8), segments=12, rings=8))
+    parts.append(sphere("Nose", PART_NOSE, nose + Vector((0, -0.004, 0.0)), (0.07, 0.04, 0.042), segments=16, rings=10))
+    # linguinha para fora, caindo do lado esquerdo da boca; a raiz fica presa ao osso "tongue"
+    mouth = nose + TONGUE_OFFSET
+    FEATURES["tongue_root"] = mouth + Vector((0, -0.012, 0.045))
+    parts.append(sphere("Tongue", PART_TONGUE, mouth, (0.042, 0.022, 0.06), rot=(18, 0, -8), segments=14, rings=10))
     # rabinho curto: um toquinho escuro no alto do quadril
     tail, _ = FEATURES["tail"]
     parts.append(sphere("Tail", PART_BODY, tail, (0.07, 0.065, 0.07), segments=12, rings=8))
@@ -401,9 +445,25 @@ def paint(pos, nrm, part):
         wr = smoothstep(0.009, 0.002, np.abs(z - arc)) * smoothstep(0.11 - 0.015 * k, 0.04, np.abs(x)) * (ny > 0.45) * (y > 0.4)
         col = mix(col, hex_rgb(WRINKLE), wr * 0.7)
     col = mix(col, hex_rgb(PAD), smoothstep(0.05, 0.02, z) * smoothstep(-0.2, -0.6, nz))
-    # dedinhos: linhas escuras na ponta das patas
-    toes = (np.abs(np.sin((x - 0.0) * 95.0)) < 0.18) * smoothstep(0.08, 0.05, z) * (ny > 0.3)
-    col = mix(col, hex_rgb(FAWN_BACK) * 0.8, toes * 0.6)
+    # dedinhos: risquinhos escuros entre os dedos, na frente das patas
+    for side in (-1, 1):
+        for px, py in ((0.16, 0.22), (0.17, -0.3)):
+            for gap in (-0.026, 0.026):
+                gx = px * side + gap
+                line = smoothstep(0.009, 0.003, np.abs(x - gx)) * smoothstep(0.1, 0.06, z)
+                line = line * (np.abs(y - (py + TOE_REACH)) < 0.07) * (ny > 0.2)
+                col = mix(col, hex_rgb(PAD), line * 0.75)
+    # contorno escuro em volta dos olhos (realça o olhar)
+    for key in ("eye.L", "eye.R"):
+        ring = ellipsoid_dist(pos, np.array(FEATURES[key][0][:]), np.array(EYE_SIZE) * 1.18)
+        col = mix(col, hex_rgb(MUZZLE), smoothstep(1.35, 1.1, ring) * 0.85)
+    # boca: risco do nariz para baixo que abre num sorriso
+    nz0 = nose[2]
+    front = (ny > 0.25) * (y > nose[1] - 0.2)
+    philtrum = smoothstep(0.007, 0.002, np.abs(x)) * (z < nz0 - 0.03) * (z > nz0 - 0.085)
+    smile = nz0 - 0.085 + 2.2 * x * x
+    lip = smoothstep(0.008, 0.002, np.abs(z - smile)) * smoothstep(0.13, 0.1, np.abs(x))
+    col = mix(col, hex_rgb(MOUTH), np.clip(philtrum + lip, 0, 1) * front)
     col = np.where(body[:, None], col, np.tile(hex_rgb(FAWN), (n, 1)))
 
     # orelhas: escuras por fora, rosa por dentro com borda escura
@@ -420,7 +480,20 @@ def paint(pos, nrm, part):
     ear_col = mix(np.tile(hex_rgb(EAR_OUT), (n, 1)), hex_rgb(EAR_IN), inner)
     ear_col = mix(ear_col, hex_rgb(EAR_IN) * 0.82, inner * smoothstep(0.4, 0.0, np.abs(nrm @ np.array((0, 0, 1.0)))) * 0.3)
     col = np.where(ear[:, None], ear_col, col)
-    col = np.where((part == PART_TONGUE)[:, None], mix(np.tile(hex_rgb(TONGUE), (n, 1)), hex_rgb(TONGUE) * 0.8, smoothstep(0.2, 0.9, np.abs(nx))), col)
+    tongue = mix(np.tile(hex_rgb(TONGUE), (n, 1)), hex_rgb(TONGUE) * 0.8, smoothstep(0.2, 0.9, np.abs(nx)))
+    groove = smoothstep(0.006, 0.001, np.abs(x - FEATURES["tongue_root"][0] - 0.006 * (z - FEATURES["tongue_root"][2]) * 10))
+    tongue = mix(tongue, hex_rgb(TONGUE) * 0.7, groove * 0.6)
+    col = np.where((part == PART_TONGUE)[:, None], tongue, col)
+
+    # pálpebras: pelo fulvo com uma linha escura na beirada
+    for part_id, key in ((PART_LID_L, "lid_matrix.L"), (PART_LID_R, "lid_matrix.R")):
+        m_inv = np.array(FEATURES[key].inverted())
+        local = (np.c_[pos, np.ones(n)] @ m_inv.T)[:, :3]
+        # elevação em relação à beirada da casca (0 na beirada)
+        rot = np.array(Matrix.Rotation(math.radians(LID_REST), 3, "X").inverted())
+        edge = (local @ rot.T)[:, 2] / np.maximum(np.linalg.norm(local, axis=1), 1e-6)
+        lid = mix(np.tile(hex_rgb(FAWN) * 0.97, (n, 1)), hex_rgb(MUZZLE), smoothstep(0.35, 0.12, edge))
+        col = np.where((part == part_id)[:, None], lid, col)
 
     # olhos: íris castanha, pupila e brilho
     for part_id, s in ((PART_EYE_L, -1), (PART_EYE_R, 1)):
@@ -430,20 +503,28 @@ def paint(pos, nrm, part):
         fwd = np.array((0.3 * s, 0.94, 0.12))
         fwd = fwd / np.linalg.norm(fwd)
         c = d @ fwd
+        up = d[:, 2] - c * fwd[2]  # altura dentro da íris (positivo para cima)
         eye = np.tile(hex_rgb(PUPIL), (n, 1))
-        eye = mix(eye, hex_rgb(IRIS), smoothstep(0.55, 0.65, c))
-        eye = mix(eye, hex_rgb(IRIS) * 1.35, smoothstep(0.75, 0.85, c) * 0.5)
-        eye = mix(eye, hex_rgb(PUPIL), smoothstep(0.88, 0.91, c))
-        hl = np.array((-0.25 * s, 0.75, 0.6))
+        eye = mix(eye, hex_rgb(IRIS) * 0.75, smoothstep(0.5, 0.56, c))
+        # íris mais escura em cima e acesa embaixo, como luz entrando no olho
+        iris = mix(np.tile(hex_rgb(IRIS), (n, 1)), hex_rgb(IRIS_GLOW), smoothstep(0.1, -0.3, up))
+        eye = mix(eye, iris, smoothstep(0.6, 0.66, c))
+        eye = mix(eye, hex_rgb(PUPIL), smoothstep(0.865, 0.885, c))
+        hl = np.array((-0.3 * s, 0.75, 0.55))
         hl = hl / np.linalg.norm(hl)
-        eye = mix(eye, np.ones(3), smoothstep(0.955, 0.97, d @ hl))
-        hl2 = np.array((0.2 * s, 0.85, -0.35))
+        eye = mix(eye, np.ones(3), smoothstep(0.945, 0.958, d @ hl))
+        hl2 = np.array((0.22 * s, 0.86, -0.3))
         hl2 = hl2 / np.linalg.norm(hl2)
-        eye = mix(eye, np.ones(3), smoothstep(0.985, 0.99, d @ hl2) * 0.8)
+        eye = mix(eye, np.ones(3), smoothstep(0.982, 0.988, d @ hl2) * 0.9)
         col = np.where((part == part_id)[:, None], eye, col)
 
     nose = np.tile(hex_rgb(NOSE), (n, 1))
     nose = mix(nose, np.array((0.55, 0.45, 0.42)), smoothstep(0.6, 0.9, nz) * 0.5)
+    # narinas: duas vírgulas escuras na frente do nariz
+    tip = np.array(FEATURES["nose"][0][:])
+    for side in (-1, 1):
+        hole = ellipsoid_dist(pos, tip + (0.026 * side, 0.0, -0.008), (0.016, 0.05, 0.01))
+        nose = mix(nose, hex_rgb(NOSTRIL), smoothstep(1.0, 0.7, hole))
     col = np.where((part == PART_NOSE)[:, None], nose, col)
 
     # bandana rosa com bolinhas brancas
@@ -455,10 +536,22 @@ def paint(pos, nrm, part):
     band = mix(band, hex_rgb(BANDANA) * 0.8, smoothstep(0.0, -0.6, nz) * 0.4)
     col = np.where((part == PART_BANDANA)[:, None], band, col)
 
-    # pinceladas: ruído alongado no sentido do pelo e luz pintada de cima
-    stroke = hash3(pos * np.array((38.0, 12.0, 38.0))) * 0.6 + hash3(pos * 90.0) * 0.4
-    col = col * (1.0 + (stroke[:, None] - 0.5) * np.where(body | ear, 0.16, 0.05)[:, None])
-    col = col * (1.0 + 0.06 * nz[:, None] * (body | ear)[:, None])
+    # pelo em pinceladas: tufos compridos que correm para trás no corpo e para baixo nas
+    # pernas, mais manchas largas de tinta que variam o tom
+    fur = body | ear | (part == PART_LID_L) | (part == PART_LID_R)
+    along_body = hash3(pos * np.array((110.0, 12.0, 110.0))) * 0.65 + hash3(pos * np.array((150.0, 22.0, 150.0)) + 7.0) * 0.35
+    along_leg = hash3(pos * np.array((110.0, 110.0, 12.0))) * 0.65 + hash3(pos * np.array((150.0, 150.0, 22.0)) + 7.0) * 0.35
+    leg = smoothstep(0.34, 0.24, z) * (np.abs(nz) < 0.8)
+    stroke = along_body * (1 - leg) + along_leg * leg
+    # pinceladas com bordas marcadas: o ruído vira faixas claras e escuras
+    stroke = smoothstep(0.25, 0.75, stroke)
+    blotch = hash3(pos * 4.0 + 3.0)
+    col = col * (1.0 + (stroke[:, None] - 0.5) * np.where(fur, 0.11, 0.04)[:, None])
+    col = col * (1.0 + (blotch[:, None] - 0.5) * np.where(fur, 0.06, 0.0)[:, None])
+    # pontas de pelo iluminadas no alto das costas e da cabeça
+    tips = smoothstep(0.55, 0.9, nz) * smoothstep(0.75, 0.95, along_body)
+    col = mix(col, hex_rgb(BELLY), tips * 0.35 * fur)
+    col = col * (1.0 + 0.06 * nz[:, None] * fur[:, None])
     return np.clip(col, 0.0, 1.0)
 
 
@@ -619,6 +712,26 @@ BONE_REACH = {  # alcance da influência de cada osso (m)
     "ear.L": 0.1, "ear.R": 0.1,
 }
 LEG_REACH = 0.07
+LEG_SPLIT_Y = -0.04  # vértices à frente disto são das patas da frente
+# ossos que só mexem peças rígidas (pesos definidos por parte, não por distância)
+RIGID_BONES = ("ear.L", "ear.R", "lid.L", "lid.R", "tongue", "bandana")
+FLAP_TOP = 0.6  # altura (m) onde a ponta da bandana começa a balançar solta
+
+
+def add_face_bones():
+    """Ossos que dependem dos pontos achados no rosto: pálpebras e língua, e o da bandana."""
+    for side, key in ((-1, "L"), (1, "R")):
+        center, _ = FEATURES["eye." + key]
+        axis = lid_axis(side)
+        BONES["lid." + key] = (tuple(center), tuple(center + axis * 0.06), "head")
+    root = FEATURES["tongue_root"]
+    BONES["tongue"] = (tuple(root), tuple(root + Vector((0, 0.01, -0.1))), "head")
+    BONES["bandana"] = ((0, 0.5, FLAP_TOP), (0, 0.57, 0.34), "chest")
+
+
+def lid_axis(side):
+    """Eixo lateral do olho (já virado para o lado), em volta do qual a pálpebra gira."""
+    return Matrix.Rotation(math.radians(EYE_YAW * side), 3, "Z") @ Vector((1, 0, 0))
 
 
 def build_armature():
@@ -663,18 +776,18 @@ def skin(obj, arm, parts):
     for j, name in enumerate(names):
         head, tail, _ = BONES[name]
         d = segment_distance(verts, head, tail)
-        reach = LEG_REACH if name.startswith("leg") else BONE_REACH[name]
+        reach = LEG_REACH if name.startswith("leg") else BONE_REACH.get(name, 0.1)
         w = np.exp(-(d / reach) ** 2)
         if name.startswith("leg"):
             side = -1 if name.endswith(".L") else 1
             front = "front" in name
-            region = (x * side > 0.06) & (z < 0.45) & ((y > 0.0) if front else (y < -0.1))
+            region = (x * side > 0.06) & (z < 0.45) & ((y > LEG_SPLIT_Y) if front else (y <= LEG_SPLIT_Y))
             w = w * region
             if "lower" in name:
                 w = w * smoothstep(0.26, 0.18, z)
             else:
                 w = w * smoothstep(0.1, 0.2, z)
-        elif name.startswith("ear"):
+        elif name in RIGID_BONES:
             w = w * 0.0
         elif name == "tail":
             w = w * (y < -0.45)
@@ -685,12 +798,18 @@ def skin(obj, arm, parts):
         weights[mask, names.index(bone)] = 1.0
     only(vpart == PART_EAR_L, "ear.L")
     only(vpart == PART_EAR_R, "ear.R")
-    for p in (PART_EYE_L, PART_EYE_R, PART_NOSE, PART_TONGUE):
+    for p in (PART_EYE_L, PART_EYE_R, PART_NOSE):
         only(vpart == p, "head")
+    only(vpart == PART_LID_L, "lid.L")
+    only(vpart == PART_LID_R, "lid.R")
+    only(vpart == PART_TONGUE, "tongue")
+    # bandana: a faixa segue o pescoço; a ponta solta vai passando para o osso próprio
     band = vpart == PART_BANDANA
+    flap = smoothstep(FLAP_TOP, FLAP_TOP - 0.12, z) * (y > 0.3)
     weights[band] = 0.0
-    weights[band, names.index("neck")] = 0.6
-    weights[band, names.index("chest")] = 0.4
+    weights[band, names.index("neck")] = 0.6 * (1 - flap[band])
+    weights[band, names.index("chest")] = 0.4 * (1 - flap[band])
+    weights[band, names.index("bandana")] = flap[band]
     # cabeça inteira presa ao osso da cabeça (sem esticar o focinho)
     head_zone = (vpart == PART_BODY) & (z > 0.7) & (y > 0.25)
     weights[head_zone] = 0.0
@@ -730,6 +849,43 @@ def pose(arm, name, frame, rot=(0, 0, 0), loc=(0, 0, 0)):
     pb.keyframe_insert("location", frame=frame)
 
 
+def pose_axis(arm, name, frame, axis, degrees, loc=(0, 0, 0)):
+    """Como pose(), mas girando em volta de um eixo qualquer (no espaço do esqueleto)."""
+    pb = arm.pose.bones[name]
+    rest = rest_matrix(arm, name)
+    r_local = rest.inverted() @ Matrix.Rotation(math.radians(degrees), 3, Vector(axis)) @ rest
+    pb.rotation_mode = "QUATERNION"
+    pb.rotation_quaternion = r_local.to_quaternion()
+    pb.location = rest.inverted() @ Vector(loc)
+    pb.keyframe_insert("rotation_quaternion", frame=frame)
+    pb.keyframe_insert("location", frame=frame)
+
+
+def face(arm, frame, lids=0.0, tongue=(0, 0, 0), tongue_out=0.0, flap=(0, 0)):
+    """Expressão e peças soltas num quadro.
+
+    lids: graus que as pálpebras giram (negativo fecha, LID_CLOSED pisca; positivo arregala).
+    tongue: rotação da língua (graus); tongue_out: quanto ela sai da boca (m).
+    flap: (levanta, balança de lado) da ponta da bandana, em graus.
+    """
+    for side, key in ((-1, "L"), (1, "R")):
+        pose_axis(arm, "lid." + key, frame, lid_axis(side), lids)
+    pose(arm, "tongue", frame, tongue, (0, tongue_out * 0.4, -tongue_out))
+    pose(arm, "bandana", frame, (max(0.0, flap[0]), flap[1], 0))
+
+
+LID_CLOSED = -98  # pálpebra cobrindo o olho todo
+LID_WIDE = 30  # olho arregalado (susto)
+
+
+def blink(frame, start, length=6):
+    """Ângulo da pálpebra numa piscada que começa em `start` (fecha e abre)."""
+    t = (frame - start) / length
+    if t <= 0 or t >= 1:
+        return 0.0
+    return LID_CLOSED * math.sin(math.pi * t)
+
+
 def new_action(arm, name):
     action = bpy.data.actions.new(name)
     action.use_fake_user = True
@@ -760,12 +916,16 @@ def legs(arm, frame, fl, fr, bl, br, knee_f=(0, 0), knee_b=(0, 0)):
     pose(arm, "leg_back_lower.R", frame, (knee_b[1], 0, 0))
 
 
+RUN_STRIDE = 12  # quadros por passada (0,4 s)
+RUN_STRIDES = 4  # passadas no ciclo, para a piscada não acontecer em toda passada
+
+
 def anim_run(arm):
-    """Galope curtinho: 12 quadros (0,4 s) por passada."""
+    """Galope curtinho; o ciclo tem 4 passadas e uma piscada."""
     act = new_action(arm, "run")
-    frames = 12
+    frames = RUN_STRIDE * RUN_STRIDES
     for f in range(frames + 1):
-        t = 2 * math.pi * f / frames
+        t = 2 * math.pi * f / RUN_STRIDE
         s = math.sin(t)
         c = math.cos(t)
         legs(arm, f,
@@ -777,27 +937,39 @@ def anim_run(arm):
         pose(arm, "chest", f, (-5 * s, 0, 0))
         pose(arm, "neck", f, (4 * s, 0, 0))
         pose(arm, "head", f, (3 * math.sin(t + 0.6), 0, 0))
-        pose(arm, "ear.L", f, (-12 + 10 * math.sin(t - 1.2), 0, 6 * math.sin(t - 1.2)))
-        pose(arm, "ear.R", f, (-12 + 10 * math.sin(t - 1.2), 0, -6 * math.sin(t - 1.2)))
+        # orelhas balançam atrasadas em relação ao corpo, com um tremidinho a mais
+        flop = math.sin(t - 1.2)
+        wobble = 4 * math.sin(2 * t - 2.0)
+        pose(arm, "ear.L", f, (-14 + 13 * flop + wobble, 0, 8 * flop))
+        pose(arm, "ear.R", f, (-14 + 13 * math.sin(t - 1.4) + wobble, 0, -8 * math.sin(t - 1.4)))
         pose(arm, "tail", f, (10, 0, 30 * math.sin(2 * t)))
+        # língua e ponta da bandana chacoalham com a passada
+        face(arm, f, lids=blink(f, 30),
+             tongue=(14 * math.sin(t - 1.5), 16 * math.sin(t - 1.1), 0),
+             flap=(10 + 8 * math.sin(t - 1.0), 7 * math.sin(t * 0.5)))
     finish_action(arm, act, 0)
 
 
 def anim_idle(arm):
-    """Respirando, abanando o rabinho e mexendo uma orelha: 60 quadros."""
+    """Respirando, ofegante com a linguinha, abanando o rabinho e piscando: 60 quadros."""
     act = new_action(arm, "idle")
     frames = 60
-    for f in range(0, frames + 1, 3):
+    for f in range(frames + 1):
         t = 2 * math.pi * f / frames
-        legs(arm, f, 0, 0, 0, 0)
-        pose(arm, "hips", f, (0, 0, 0), (0, 0, 0.008 * math.sin(2 * t)))
-        pose(arm, "chest", f, (1.5 * math.sin(2 * t), 0, 0))
-        pose(arm, "neck", f, (0, 0, 0))
-        pose(arm, "head", f, (2 * math.sin(t), 6 * math.sin(t), 4 * math.sin(t + 1)))
-        twitch = 18 * max(0.0, math.sin(t * 3)) ** 8
-        pose(arm, "ear.L", f, (-twitch, 0, 0))
-        pose(arm, "ear.R", f, (0, 0, 0))
-        pose(arm, "tail", f, (10, 0, 35 * math.sin(4 * t)))
+        if f % 3 == 0:
+            legs(arm, f, 0, 0, 0, 0)
+            pose(arm, "hips", f, (0, 0, 0), (0, 0, 0.008 * math.sin(2 * t)))
+            pose(arm, "chest", f, (1.5 * math.sin(2 * t), 0, 0))
+            pose(arm, "neck", f, (0, 0, 0))
+            pose(arm, "head", f, (2 * math.sin(t), 6 * math.sin(t), 4 * math.sin(t + 1)))
+            twitch = 18 * max(0.0, math.sin(t * 3)) ** 8
+            pose(arm, "ear.L", f, (-twitch, 0, 0))
+            pose(arm, "ear.R", f, (0, 0, 0))
+            pose(arm, "tail", f, (10, 0, 35 * math.sin(4 * t)))
+        pant = 0.5 + 0.5 * math.sin(6 * t)
+        # cara feliz: olhos um pouco apertados, como num sorriso
+        face(arm, f, lids=-4 + blink(f, 38) * 0.96, tongue=(8 * pant, 0, 0), tongue_out=0.012 * pant,
+             flap=(3 * pant, 2 * math.sin(t)))
     finish_action(arm, act, 1)
 
 
@@ -805,14 +977,15 @@ def anim_jump(arm):
     """Pulo de 0,56 s: agacha, estica, encolhe as patas e se prepara para pousar."""
     act = new_action(arm, "jump")
     keys = [
-        # quadro, quadril(rot, desloc), patas (fl, fr, bl, br, joelhos f, joelhos t), cabeça, orelhas
-        (0, (-8, 0, -0.06), (20, 20, -30, -30, (-30, -30), (40, 40)), -6, 0),
-        (3, (12, 0, 0.0), (-35, -35, -55, -55, (-10, -10), (10, 10)), 6, -25),
-        (8, (6, 0, 0.02), (60, 60, -60, -60, (-90, -90), (90, 90)), 4, -35),
-        (13, (-6, 0, 0.0), (35, 35, -20, -20, (-40, -40), (40, 40)), -4, -10),
-        (17, (0, 0, 0.0), (10, 10, -10, -10, (-10, -10), (10, 10)), 0, 0),
+        # quadro, quadril(rot, desloc), patas (fl, fr, bl, br, joelhos f, joelhos t), cabeça, orelhas,
+        # pálpebras, língua (rotação X), ponta da bandana
+        (0, (-8, 0, -0.06), (20, 20, -30, -30, (-30, -30), (40, 40)), -6, 0, -12, 0, 0),
+        (3, (12, 0, 0.0), (-35, -35, -55, -55, (-10, -10), (10, 10)), 6, -25, 12, -20, 8),
+        (8, (6, 0, 0.02), (60, 60, -60, -60, (-90, -90), (90, 90)), 4, -35, 12, 10, 30),
+        (13, (-6, 0, 0.0), (35, 35, -20, -20, (-40, -40), (40, 40)), -4, -10, 0, 30, 20),
+        (17, (0, 0, 0.0), (10, 10, -10, -10, (-10, -10), (10, 10)), 0, 0, -4, 5, 5),
     ]
-    for f, (hr, _, hz), (fl, fr, bl, br, kf, kb), head, ear in keys:
+    for f, (hr, _, hz), (fl, fr, bl, br, kf, kb), head, ear, lids, tongue, flap in keys:
         legs(arm, f, fl, fr, bl, br, kf, kb)
         pose(arm, "hips", f, (hr, 0, 0), (0, 0, hz))
         pose(arm, "chest", f, (0, 0, 0))
@@ -821,6 +994,7 @@ def anim_jump(arm):
         pose(arm, "ear.L", f, (ear, 0, 8))
         pose(arm, "ear.R", f, (ear, 0, -8))
         pose(arm, "tail", f, (25, 0, 0))
+        face(arm, f, lids=lids, tongue=(tongue, 0, 0), tongue_out=0.01 if tongue > 0 else 0.0, flap=(flap, 0))
     finish_action(arm, act, 2)
 
 
@@ -839,11 +1013,14 @@ def anim_slide(arm):
         pose(arm, "ear.L", f, (-70, 0, 10))
         pose(arm, "ear.R", f, (-70, 0, -10))
         pose(arm, "tail", f, (-10, 0, 15 * w))
+        # olhos apertados contra o vento, língua e bandana voando para trás
+        face(arm, f, lids=-30, tongue=(-20, 6 * w, 0), tongue_out=0.015, flap=(35 + 5 * w, 4 * w))
     finish_action(arm, act, 3)
 
 
 def anim_crash(arm):
-    """Batida: patinhas para cima e orelhas caídas (o jogo tomba a Paçoca de lado)."""
+    """Batida: cara de susto (olhos arregalados, língua para fora), patinhas para cima e
+    orelhas caídas (o jogo tomba a Paçoca de lado)."""
     act = new_action(arm, "crash")
     keys = [(0, 0.0), (6, 1.0), (15, 0.85)]
     for f, k in keys:
@@ -855,6 +1032,8 @@ def anim_crash(arm):
         pose(arm, "ear.L", f, (-30 * k, 0, 35 * k))
         pose(arm, "ear.R", f, (-30 * k, 0, -35 * k))
         pose(arm, "tail", f, (-20 * k, 0, 0))
+        face(arm, f, lids=LID_WIDE * min(1.0, k * 1.5), tongue=(20 * k, 0, -25 * k), tongue_out=0.035 * k,
+             flap=(20 * k, 10 * k))
     finish_action(arm, act, 4)
 
 
@@ -891,6 +1070,7 @@ def main():
     print("triângulos:", tris)
     unwrap(pacoca)
     img, parts = make_texture(pacoca)
+    add_face_bones()
     arm = build_armature()
     skin(pacoca, arm, parts)
     final_material(pacoca, img)

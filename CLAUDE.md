@@ -33,11 +33,11 @@ tools/blender/   scripts que geram modelos (build_pacoca.py → pacoca.glb, buil
 Siga a direção de arte aprovada (link acima). Em resumo:
 - Todo modelo usa o material toon (`materials/toon_*.tres`): rampa de luz suave, sombra puxada para o lilás `#8E8CC8`, luz do céu por cima e rebatida quente `#E8C9A0` por baixo, borda quente `#FFE9C4`. **Sem contorno.**
 - Tela vertical (720×1280). Câmera baixa e próxima, atrás da Paçoca. Sombra real só perto da câmera; neblina a partir de ~18 m.
-- Modelos low poly em glTF (`.glb`), texturas pintadas à mão em atlas de até 1024 px (Paçoca 512 px). Sem fotos e sem mapas de normal.
+- Modelos low poly em glTF (`.glb`), texturas pintadas à mão em atlas de até 1024 px (Paçoca 1024 px). Sem fotos e sem mapas de normal.
 - Paçoca: fulva `#E3A464`, focinho `#4A3328`, orelhas escuras por fora `#5A3B2C` e rosa por dentro `#F2A9A3`, bandana rosa `#D93F7E`.
 - Código dos obstáculos: caixote de madeira = desviar, cavalete listrado vermelho e branco = pular, faixa azul = deslizar. Moedas douradas com pata.
 - Interface: pílulas azul-marinho `#1E3A66` a 75%, botões laranja `#FF9F1C`, fontes Baloo 2 (títulos e números) e Nunito (textos).
-- A Paçoca é gerada por `tools/blender/build_pacoca.py` (Blender 5.0): malha, textura pintada, esqueleto e animações `idle`, `run`, `jump`, `slide`, `crash`. Para mudar o modelo, edite o script e rode de novo; não edite o `.glb` à mão.
+- A Paçoca é gerada por `tools/blender/build_pacoca.py` (Blender 5.0): malha, textura pintada, esqueleto e animações `idle`, `run`, `jump`, `slide`, `crash` (com piscadas, língua e ponta da bandana balançando, e cara de susto na batida). Para mudar o modelo, edite o script e rode de novo; não edite o `.glb` à mão.
 - O cenário do calçadão do rio sai de `tools/blender/build_scenery.py`: cada peça é um objeto do `scenery.glb`, com a cor pintada nos vértices. O `SceneryKit` entrega as malhas já com o material toon, e cada segmento da pista junta as cópias de uma peça numa `MultiMeshInstance3D` (uma chamada de desenho por peça).
 - Todo asset de terceiros entra em `CREDITS.md` com origem e licença (preferir CC0).
 
