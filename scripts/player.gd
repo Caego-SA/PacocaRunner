@@ -1,8 +1,9 @@
 extends Node3D
-## Paçoca: troca de faixa, pulo, deslize e batida.
-## Fica parada em Z; quem anda é a pista. A hitbox detecta obstáculos e biscoitos.
+## Paçoca: corre pelo caminho da pista, troca de faixa, pula, desliza,
+## vira nas curvas, sobe e desce rampas e pode cair nos buracos.
+## A hitbox detecta obstáculos e biscoitos.
 
-signal died
+signal segment_entered(segment: TrackSegment)
 
 enum Mode { RUNNING, AIR, SLIDING, DEAD }
 
@@ -17,11 +18,24 @@ const SLIDE_SCALE := Vector3(1.15, 0.5, 1.1)
 const LEAN_AMOUNT := 0.12 ## inclinação ao trocar de faixa
 const BOB_HEIGHT := 0.08 ## pulinho da corrida
 const BOB_SPEED := 1.6 ## passadas por metro percorrido
+const TURN_EARLY := 8.0 ## metros antes do centro da curva em que já dá para virar
+const WALL_MARGIN := 0.6 ## distância do muro em que conta a batida
+const YAW_SMOOTH := 12.0 ## suavização do giro na curva
+const FALL_DEATH_DEPTH := 2.0 ## metros abaixo da rua para contar a queda
+const EDGE_TOLERANCE := 0.4 ## degrau máximo ao pousar na borda de um buraco
+const SIDE_HIT_MARGIN := 0.5 ## distância lateral que separa raspão de batida de frente
 
+var segment: TrackSegment
+var distance_on_segment := 0.0
 var lane := 1
+var lateral := 0.0
 var mode := Mode.RUNNING
 
+var _previous_lane := 1
+var _turn_queued := false
 var _vertical_speed := 0.0
+var _world_y := 0.0
+var _yaw := 0.0
 var _slide_timer := 0.0
 var _slide_after_landing := false
 
@@ -35,13 +49,25 @@ func _ready() -> void:
 	_set_slide_hitbox(false)
 
 
+## Coloca a Paçoca num segmento, alguns metros depois do começo.
+func start_on(first: TrackSegment, start_distance: float = 0.0) -> void:
+	segment = first
+	distance_on_segment = start_distance
+	lane = 1
+	lateral = 0.0
+	_world_y = first.ground_world_y(start_distance)
+	_yaw = first.global_rotation.y
+	_apply_transform()
+	segment_entered.emit(segment)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if GameState.state != GameState.State.RUNNING or mode == Mode.DEAD:
 		return
 	if event.is_action_pressed("move_left"):
-		lane = maxi(lane - 1, 0)
+		_steer(-1)
 	elif event.is_action_pressed("move_right"):
-		lane = mini(lane + 1, PatternGenerator.LANES - 1)
+		_steer(1)
 	elif event.is_action_pressed("jump"):
 		_jump()
 	elif event.is_action_pressed("slide"):
@@ -49,25 +75,107 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if mode == Mode.DEAD or GameState.state != GameState.State.RUNNING:
+	if mode == Mode.DEAD or GameState.state != GameState.State.RUNNING or segment == null:
+		return
+
+	distance_on_segment += GameState.speed * delta
+	if not _advance_segment():
 		return
 
 	var target_x := PatternGenerator.lane_x(lane)
-	position.x = lerpf(position.x, target_x, minf(1.0, LANE_CHANGE_SPEED * delta))
-	_visual.rotation.z = (position.x - target_x) * LEAN_AMOUNT
+	lateral = lerpf(lateral, target_x, minf(1.0, LANE_CHANGE_SPEED * delta))
+	_visual.rotation.z = (lateral - target_x) * LEAN_AMOUNT
+	_update_vertical(delta)
+	if mode == Mode.DEAD:
+		return
+	_yaw = lerp_angle(_yaw, segment.global_rotation.y, minf(1.0, YAW_SMOOTH * delta))
+	_apply_transform()
 
+
+## Passa para o próximo segmento quando chega ao fim do atual.
+## Devolve false se a Paçoca bateu no muro da curva.
+func _advance_segment() -> bool:
+	if segment.is_corner():
+		if _turn_queued and distance_on_segment >= segment.length:
+			_turn()
+		elif distance_on_segment >= segment.wall_distance() - WALL_MARGIN:
+			_die("wall")
+			return false
+		return true
+	while distance_on_segment >= segment.length and segment.next:
+		distance_on_segment -= segment.length
+		segment = segment.next
+		_turn_queued = false
+		segment_entered.emit(segment)
+	return true
+
+
+func _update_vertical(delta: float) -> void:
+	var ground := segment.ground_world_y(distance_on_segment)
 	match mode:
+		Mode.RUNNING, Mode.SLIDING:
+			if is_nan(ground):
+				if mode == Mode.SLIDING:
+					_end_slide()
+				mode = Mode.AIR
+				_vertical_speed = 0.0
+			else:
+				_world_y = ground
+				if mode == Mode.RUNNING:
+					_visual.position.y = absf(sin(GameState.distance * BOB_SPEED)) * BOB_HEIGHT
+				else:
+					_slide_timer -= delta
+					if _slide_timer <= 0.0:
+						_end_slide()
 		Mode.AIR:
 			_vertical_speed -= GRAVITY * delta
-			position.y += _vertical_speed * delta
-			if position.y <= 0.0:
-				_land()
-		Mode.SLIDING:
-			_slide_timer -= delta
-			if _slide_timer <= 0.0:
-				_end_slide()
-		Mode.RUNNING:
-			_visual.position.y = absf(sin(GameState.distance * BOB_SPEED)) * BOB_HEIGHT
+			_world_y += _vertical_speed * delta
+			if is_nan(ground):
+				if _world_y < segment.global_position.y - FALL_DEATH_DEPTH:
+					_die("fall")
+			elif _world_y <= ground:
+				if ground - _world_y > EDGE_TOLERANCE:
+					_die("fall")
+				else:
+					_land(ground)
+
+
+func _apply_transform() -> void:
+	var point := segment.path_point(distance_on_segment, lateral)
+	global_position = Vector3(point.x, _world_y, point.z)
+	rotation = Vector3(0.0, _yaw, 0.0)
+
+
+func _steer(direction: int) -> void:
+	if _can_turn(direction):
+		_turn_queued = true
+		if distance_on_segment >= segment.length:
+			_turn()
+		return
+	_previous_lane = lane
+	lane = clampi(lane + direction, 0, PatternGenerator.LANES - 1)
+
+
+func _can_turn(direction: int) -> bool:
+	return segment.is_corner() and segment.turn == direction and not _turn_queued \
+		and distance_on_segment >= segment.length - TURN_EARLY
+
+
+## Muda para o segmento depois da curva, convertendo a posição para o novo eixo.
+func _turn() -> void:
+	var next := segment.next
+	if next == null:
+		return
+	var here := segment.path_point(distance_on_segment, lateral)
+	var local := next.to_local(here)
+	distance_on_segment = -local.z
+	var max_x := PatternGenerator.lane_x(PatternGenerator.LANES - 1)
+	lateral = clampf(local.x, -max_x, max_x)
+	lane = clampi(roundi(lateral / PatternGenerator.LANE_WIDTH) + 1, 0, PatternGenerator.LANES - 1)
+	_previous_lane = lane
+	_turn_queued = false
+	segment = next
+	segment_entered.emit(segment)
 
 
 func _jump() -> void:
@@ -82,14 +190,14 @@ func _jump() -> void:
 
 func _slide() -> void:
 	if mode == Mode.AIR:
-		_vertical_speed = FAST_FALL_VELOCITY
+		_vertical_speed = minf(_vertical_speed, FAST_FALL_VELOCITY)
 		_slide_after_landing = true
 	elif mode == Mode.RUNNING:
 		_start_slide()
 
 
-func _land() -> void:
-	position.y = 0.0
+func _land(ground: float) -> void:
+	_world_y = ground
 	_vertical_speed = 0.0
 	mode = Mode.RUNNING
 	if _slide_after_landing:
@@ -122,15 +230,25 @@ func _on_area_entered(area: Area3D) -> void:
 	if mode == Mode.DEAD:
 		return
 	if area.is_in_group("obstacles"):
-		_die()
+		var obstacle_x := segment.to_local(area.global_position).x
+		if absf(lateral - obstacle_x) > SIDE_HIT_MARGIN and lane != _previous_lane:
+			_stumble()
+		else:
+			_die("crash")
 	elif area.is_in_group("coins") and area.has_method("collect"):
 		area.collect()
 
 
-func _die() -> void:
+## Raspão de lado: volta para a faixa anterior e a carrocinha se aproxima.
+func _stumble() -> void:
+	lane = _previous_lane
+	if GameState.stumble():
+		_die("caught")
+
+
+func _die(reason: String) -> void:
 	mode = Mode.DEAD
 	_visual.scale = Vector3.ONE
 	_visual.rotation.z = PI / 2.0 # tomba de lado (animação de verdade na Fase 3)
 	_visual.position.y = 0.35
-	died.emit()
-	GameState.end_run()
+	GameState.end_run(reason)

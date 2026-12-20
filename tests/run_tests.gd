@@ -16,6 +16,10 @@ func _init() -> void:
 	test_seed_is_deterministic()
 	test_free_lane_is_empty()
 	test_lane_positions()
+	test_straight_after_corner()
+	test_track_never_turns_back()
+	test_height_stays_in_bounds()
+	test_gap_only_after_straight()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -77,3 +81,56 @@ func test_lane_positions() -> void:
 	check(is_equal_approx(Generator.lane_x(0), -Generator.LANE_WIDTH), "faixa 0 fora do lugar")
 	check(is_equal_approx(Generator.lane_x(1), 0.0), "faixa 1 fora do lugar")
 	check(is_equal_approx(Generator.lane_x(2), Generator.LANE_WIDTH), "faixa 2 fora do lugar")
+
+
+## Simula uma pista longa e devolve a lista de segmentos sorteados.
+func _simulate_track(seed_value: int, steps: int, difficulty: float) -> Array[int]:
+	var gen := Generator.new(seed_value)
+	var kinds: Array[int] = []
+	var previous: int = Generator.Segment.STRAIGHT
+	var net_turn := 0
+	var height := 0.0
+	for i in steps:
+		var kind := gen.next_segment_kind(previous, net_turn, height, difficulty)
+		net_turn += Generator.segment_turn(kind)
+		height += Generator.segment_rise(kind)
+		kinds.append(kind)
+		previous = kind
+	return kinds
+
+
+func test_straight_after_corner() -> void:
+	var kinds := _simulate_track(9, 3000, 0.7)
+	for i in range(1, kinds.size()):
+		if Generator.is_corner(kinds[i - 1]):
+			check(kinds[i] == Generator.Segment.STRAIGHT, "depois de curva veio %d" % kinds[i])
+
+
+func test_track_never_turns_back() -> void:
+	for seed_value in range(1, 11):
+		var net_turn := 0
+		var corners := 0
+		for kind in _simulate_track(seed_value, 2000, 1.0):
+			net_turn += Generator.segment_turn(kind)
+			if Generator.is_corner(kind):
+				corners += 1
+			check(absi(net_turn) <= Generator.MAX_NET_TURN, "soma de curvas %d" % net_turn)
+		check(corners > 100, "poucas curvas sorteadas (%d)" % corners)
+
+
+func test_height_stays_in_bounds() -> void:
+	for seed_value in range(1, 11):
+		var height := 0.0
+		for kind in _simulate_track(seed_value, 2000, 0.5):
+			height += Generator.segment_rise(kind)
+			check(height >= Generator.MIN_HEIGHT and height <= Generator.MAX_HEIGHT, "altura %.1f" % height)
+
+
+func test_gap_only_after_straight() -> void:
+	var kinds := _simulate_track(13, 3000, 1.0)
+	var gaps := 0
+	for i in range(1, kinds.size()):
+		if kinds[i] == Generator.Segment.GAP:
+			gaps += 1
+			check(kinds[i - 1] == Generator.Segment.STRAIGHT, "buraco depois de %d" % kinds[i - 1])
+	check(gaps > 50, "poucos buracos sorteados (%d)" % gaps)

@@ -2,9 +2,15 @@ extends CanvasLayer
 ## Interface: pontos, biscoitos, recorde, pausa e mensagens de início e fim.
 ## Só lê o GameState e o SaveManager pelos sinais.
 
-const MSG_MENU := "Aperte Espaço ou toque na tela para correr\n← → trocam de faixa · ↑ pula · ↓ desliza"
+const MSG_MENU := "Aperte Espaço ou toque na tela para correr\n← → trocam de faixa e viram nas curvas · ↑ pula · ↓ desliza"
 const MSG_PAUSED := "Pausado\nEsc ou o botão II para continuar"
-const MSG_GAME_OVER := "%s\nPontos: %d · Recorde: %d\nAperte Espaço ou toque para correr de novo"
+const MSG_GAME_OVER := "%s\n%s\nPontos: %d · Recorde: %d\nAperte Espaço ou toque para correr de novo"
+const END_REASONS := {
+	"crash": "A Paçoca bateu!",
+	"wall": "Faltou virar na curva!",
+	"fall": "A Paçoca caiu no canal!",
+	"caught": "A carrocinha pegou a Paçoca!",
+}
 
 @onready var _score_label: Label = $ScoreLabel
 @onready var _coins_label: Label = $CoinsLabel
@@ -56,9 +62,10 @@ func _on_state_changed(state: GameState.State) -> void:
 			_show_message(MSG_PAUSED)
 
 
-func _on_run_ended(score: int, is_record: bool) -> void:
+func _on_run_ended(score: int, is_record: bool, reason: String) -> void:
 	var title := "Novo recorde!" if is_record else "Fim da corrida"
-	_show_message(MSG_GAME_OVER % [title, score, SaveManager.high_score])
+	var cause: String = END_REASONS.get(reason, "")
+	_show_message(MSG_GAME_OVER % [cause, title, score, SaveManager.high_score])
 
 
 func _show_message(text: String) -> void:

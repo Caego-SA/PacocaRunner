@@ -7,6 +7,7 @@ extends RefCounted
 ## (vazia, pulável ou deslizável).
 
 enum Obstacle { NONE, LOW, HIGH, BLOCK, CART }
+enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP }
 
 const LANES := 3
 const LANE_WIDTH := 2.5 ## distância entre os centros das faixas, em metros
@@ -23,6 +24,19 @@ const TWO_OBSTACLES_CHANCE := 0.8
 const THREE_OBSTACLES_CHANCE := 0.3
 ## Chance de 2 fileiras no mesmo trecho (multiplicada pela dificuldade).
 const TWO_ROWS_CHANCE := 0.7
+
+## Pesos do sorteio de segmentos da pista.
+const SEGMENT_WEIGHT_STRAIGHT := 0.45
+const SEGMENT_WEIGHT_RAMP := 0.1 ## cada direção
+const SEGMENT_WEIGHT_CORNER := 0.125 ## cada lado
+const SEGMENT_WEIGHT_GAP_MIN := 0.05
+const SEGMENT_WEIGHT_GAP_MAX := 0.15
+const RAMP_RISE := 3.0 ## metros que uma rampa sobe ou desce
+const MIN_HEIGHT := -3.0 ## altura mínima da pista em relação ao início
+const MAX_HEIGHT := 9.0 ## altura máxima da pista em relação ao início
+## A soma das curvas (esquerda -1, direita +1) fica entre -1 e 1.
+## Assim a pista nunca volta na direção de onde veio e não se cruza.
+const MAX_NET_TURN := 1
 
 var rng := RandomNumberGenerator.new()
 
@@ -43,6 +57,61 @@ static func is_passable(row: Array[int]) -> bool:
 		if kind == Obstacle.NONE or kind == Obstacle.LOW or kind == Obstacle.HIGH:
 			return true
 	return false
+
+
+static func segment_turn(kind: int) -> int:
+	if kind == Segment.CORNER_LEFT:
+		return -1
+	if kind == Segment.CORNER_RIGHT:
+		return 1
+	return 0
+
+
+static func segment_rise(kind: int) -> float:
+	if kind == Segment.RAMP_UP:
+		return RAMP_RISE
+	if kind == Segment.RAMP_DOWN:
+		return -RAMP_RISE
+	return 0.0
+
+
+static func is_corner(kind: int) -> bool:
+	return kind == Segment.CORNER_LEFT or kind == Segment.CORNER_RIGHT
+
+
+## Sorteia o próximo segmento da pista respeitando as regras:
+## depois de curva vem reta; buraco só depois de reta; altura e curvas limitadas.
+func next_segment_kind(previous: int, net_turn: int, height: float, difficulty: float) -> int:
+	if is_corner(previous):
+		return Segment.STRAIGHT
+	difficulty = clampf(difficulty, 0.0, 1.0)
+	var kinds: Array[int] = [Segment.STRAIGHT]
+	var weights: Array[float] = [SEGMENT_WEIGHT_STRAIGHT]
+	if height + RAMP_RISE <= MAX_HEIGHT:
+		kinds.append(Segment.RAMP_UP)
+		weights.append(SEGMENT_WEIGHT_RAMP)
+	if height - RAMP_RISE >= MIN_HEIGHT:
+		kinds.append(Segment.RAMP_DOWN)
+		weights.append(SEGMENT_WEIGHT_RAMP)
+	if net_turn > -MAX_NET_TURN:
+		kinds.append(Segment.CORNER_LEFT)
+		weights.append(SEGMENT_WEIGHT_CORNER)
+	if net_turn < MAX_NET_TURN:
+		kinds.append(Segment.CORNER_RIGHT)
+		weights.append(SEGMENT_WEIGHT_CORNER)
+	if previous == Segment.STRAIGHT:
+		kinds.append(Segment.GAP)
+		weights.append(lerpf(SEGMENT_WEIGHT_GAP_MIN, SEGMENT_WEIGHT_GAP_MAX, difficulty))
+
+	var total := 0.0
+	for w in weights:
+		total += w
+	var roll := rng.randf() * total
+	for i in kinds.size():
+		if roll < weights[i]:
+			return kinds[i]
+		roll -= weights[i]
+	return kinds[-1]
 
 
 ## Quantas fileiras de obstáculos o próximo trecho terá (1 ou 2).

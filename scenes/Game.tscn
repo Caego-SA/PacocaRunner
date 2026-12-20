@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="4_camera"]
 [ext_resource type="PackedScene" path="res://scenes/Hud.tscn" id="5_hud"]
 [ext_resource type="Script" path="res://scripts/swipe_input.gd" id="6_swipe"]
+[ext_resource type="PackedScene" path="res://scenes/Chaser.tscn" id="7_chaser"]
 
 [sub_resource type="Environment" id="Environment_sky"]
 background_mode = 1
@@ -36,6 +37,9 @@ script = ExtResource("2_track")
 transform = Transform3D(1, 0, 0, 0, 0.978148, 0.207912, 0, -0.207912, 0.978148, 0, 2.5, 4)
 fov = 70.0
 script = ExtResource("4_camera")
+target = NodePath("../Player")
+
+[node name="Chaser" parent="." node_paths=PackedStringArray("target") instance=ExtResource("7_chaser")]
 target = NodePath("../Player")
 
 [node name="Hud" parent="." instance=ExtResource("5_hud")]

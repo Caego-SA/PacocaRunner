@@ -9,7 +9,9 @@ Infinite runner 3D em cel shading estrelado pela Paçoca, uma bulldog francesa f
 2. Clone o repositório e abra `project.godot` no Godot.
 3. Aperte F5.
 
-Controles: ← → ou A D trocam de faixa, ↑ W ou Espaço pulam, ↓ S desliza, Esc pausa. No celular (ou arrastando o mouse): deslize para os lados, para cima ou para baixo.
+Controles: ← → ou A D trocam de faixa e viram nas curvas, ↑ W ou Espaço pulam, ↓ S desliza, Esc pausa. No celular (ou arrastando o mouse): deslize para os lados, para cima ou para baixo.
+
+A pista tem retas, rampas, curvas de 90° (vire no tempo certo, seguindo a seta no muro) e buracos com água (pule). Raspar de lado num obstáculo faz a Paçoca tropeçar e o homem da carrocinha se aproximar; dois tropeços seguidos e ele pega a Paçoca.
 
 ## Builds
 O GitHub Actions exporta Web, Linux e Windows a cada push na `main` e em tags `v*`.
