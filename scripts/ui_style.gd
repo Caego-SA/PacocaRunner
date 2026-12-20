@@ -1,6 +1,6 @@
 class_name UiStyle
 extends RefCounted
-## Peças de interface montadas por código (loja, álbum, botões do menu),
+## Peças de interface montadas por código (loja, álbum, opções, botões do menu),
 ## no estilo do HUD: pílulas azul-marinho a 75%, botões laranja, Baloo 2 e Nunito.
 
 const FONT_TITLE := preload("res://assets/fonts/baloo2_extrabold.tres")
@@ -13,6 +13,8 @@ const ORANGE_DARK := Color(0.8, 0.42, 0.05)
 const GREEN := Color("#5DBB63")
 const GREEN_DARK := Color("#3E8E44")
 const DISABLED := Color(0.55, 0.58, 0.65)
+const RED := Color("#E0533D")
+const RED_DARK := Color("#A83525")
 const TEXT := Color(1, 1, 1)
 const TEXT_SOFT := Color(1, 0.851, 0.6)
 const TEXT_DIM := Color(1, 1, 1, 0.55)
@@ -97,3 +99,25 @@ static func scroll(column: VBoxContainer) -> VBoxContainer:
 	list.add_theme_constant_override("separation", 12)
 	scroller.add_child(list)
 	return list
+
+
+## Barra deslizante de volume (0 a 100), grossa para o dedo.
+static func slider() -> HSlider:
+	var node := HSlider.new()
+	node.min_value = 0.0
+	node.max_value = 100.0
+	node.step = 1.0
+	node.focus_mode = Control.FOCUS_NONE
+	node.custom_minimum_size = Vector2(0.0, 48.0)
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	node.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var track := box(Color(1, 1, 1, 0.18), 10, 0.0)
+	track.content_margin_top = 7.0
+	track.content_margin_bottom = 7.0
+	var filled := box(ORANGE, 10, 0.0)
+	filled.content_margin_top = 7.0
+	filled.content_margin_bottom = 7.0
+	node.add_theme_stylebox_override("slider", track)
+	node.add_theme_stylebox_override("grabber_area", filled)
+	node.add_theme_stylebox_override("grabber_area_highlight", filled)
+	return node

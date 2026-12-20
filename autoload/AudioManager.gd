@@ -38,6 +38,7 @@ const VOICE_VOLUME := 100
 const VOICE_PITCH := 1.1
 const VOICE_RATE := 0.85
 const RECORD_DELAY := 0.7 ## segundos entre a batida e a fanfarra de recorde
+const MIN_LEVEL := 0.001 ## volume mínimo da música (evita -inf dB)
 
 ## Sem placa de som (testes, CI) o Godot usa um driver vazio que nunca
 ## termina as reproduções, e elas ficam presas na memória ao sair. Ali não toca nada.
@@ -66,6 +67,7 @@ func _ready() -> void:
 	GameState.challenge_answered.connect(_on_challenge_answered)
 	GameState.run_ended.connect(_on_run_ended)
 	GameState.state_changed.connect(_on_state_changed)
+	SaveManager.audio_options_changed.connect(_on_audio_options_changed)
 	_on_state_changed(GameState.state)
 
 
@@ -75,13 +77,14 @@ func play(sound: StringName, pitch_variation: float = 0.0, pitch: float = 1.0) -
 
 
 func play_sfx(stream: AudioStream, pitch_variation: float = 0.0, pitch: float = 1.0) -> void:
-	if stream == null or _silent:
+	var level := SaveManager.effective_volume(SaveManager.Channel.SFX)
+	if stream == null or _silent or level <= 0.0:
 		return
 	for player in _sfx_pool:
 		if not player.playing:
 			player.stream = stream
 			player.pitch_scale = pitch + randf_range(-pitch_variation, pitch_variation)
-			player.volume_db = linear_to_db(SaveManager.sfx_volume)
+			player.volume_db = linear_to_db(level)
 			player.play()
 			return
 
@@ -95,7 +98,21 @@ func play_music(stream: AudioStream) -> void:
 
 
 func _music_db(quiet: bool) -> float:
-	return linear_to_db(SaveManager.music_volume) + (MUSIC_QUIET_DB if quiet else 0.0)
+	# linear_to_db(0) dá -inf: no mudo a música fica no mínimo (e pausada)
+	var level := maxf(SaveManager.effective_volume(SaveManager.Channel.MUSIC), MIN_LEVEL)
+	return linear_to_db(level) + (MUSIC_QUIET_DB if quiet else 0.0)
+
+
+## Volume ou mudo mudou nas opções: a música acompanha na hora.
+func _on_audio_options_changed() -> void:
+	if _silent:
+		return
+	if _music_tween:
+		_music_tween.kill()
+	_music.volume_db = _music_db(GameState.state != GameState.State.RUNNING)
+	_music.stream_paused = SaveManager.effective_volume(SaveManager.Channel.MUSIC) <= 0.0
+	if SaveManager.is_muted(SaveManager.Channel.VOICE):
+		DisplayServer.tts_stop()
 
 
 func _fade_music(quiet: bool) -> void:
@@ -108,6 +125,7 @@ func _fade_music(quiet: bool) -> void:
 func _on_state_changed(state: GameState.State) -> void:
 	if not _music.playing:
 		play_music(MUSIC_RUN)
+		_music.stream_paused = SaveManager.effective_volume(SaveManager.Channel.MUSIC) <= 0.0
 	_fade_music(state != GameState.State.RUNNING)
 
 
@@ -136,17 +154,18 @@ func _on_run_ended(_score: int, is_record: bool, _reason: String) -> void:
 
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
 	play(&"challenge")
-	if SaveManager.voice_hint:
+	if not SaveManager.is_muted(SaveManager.Channel.VOICE):
 		get_tree().create_timer(VOICE_DELAY).timeout.connect(speak.bind(challenge.full_word().to_lower()))
 
 
 ## Lê um texto com a voz do sistema em português, se o aparelho tiver uma.
 func speak(text: String) -> void:
+	var level := SaveManager.effective_volume(SaveManager.Channel.VOICE)
 	var voice := _voice()
-	if voice.is_empty():
+	if voice.is_empty() or level <= 0.0:
 		return
 	DisplayServer.tts_stop()
-	DisplayServer.tts_speak(text, voice, int(VOICE_VOLUME * SaveManager.sfx_volume), VOICE_PITCH, VOICE_RATE)
+	DisplayServer.tts_speak(text, voice, int(VOICE_VOLUME * level), VOICE_PITCH, VOICE_RATE)
 
 
 func _voice() -> String:

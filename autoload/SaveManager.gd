@@ -1,6 +1,7 @@
 extends Node
 ## Salva no próprio aparelho (user://save.cfg): recordes, biscoitos guardados,
-## compras da loja, adereço escolhido, álbum de palavras e opções.
+## compras da loja, adereço escolhido, álbum de palavras e opções (volumes e
+## mudos da música, da dica falada e dos sons).
 
 signal high_score_changed(high_score: int)
 ## Recorde de palavras certas numa corrida (desafios de ortografia).
@@ -14,15 +15,29 @@ signal accessory_changed(id: StringName)
 ## Palavra nova no álbum; page_complete quando fechou a página da grafia.
 signal album_word_added(word: String, rule: String, page_complete: bool)
 signal voice_hint_changed(enabled: bool)
+## Mudou um volume ou um mudo (música, dica falada ou sons).
+signal audio_options_changed
+## Apagou recordes, biscoitos, compras e álbum (as opções ficam).
+signal progress_reset
+
+## Canais de som com volume e mudo próprios.
+enum Channel { MUSIC, VOICE, SFX }
 
 const SAVE_PATH := "user://save.cfg"
 ## Biscoitos de prêmio ao completar uma página do álbum.
 const ALBUM_PAGE_REWARD := 200
+const DEFAULT_MUSIC_VOLUME := 0.8
+const DEFAULT_SFX_VOLUME := 1.0
+const DEFAULT_VOICE_VOLUME := 1.0
 
 var high_score: int = 0
 var best_words: int = 0
-var music_volume: float = 0.8
-var sfx_volume: float = 1.0
+## Volumes de 0 a 1 e mudos de cada canal.
+var music_volume: float = DEFAULT_MUSIC_VOLUME
+var sfx_volume: float = DEFAULT_SFX_VOLUME
+var voice_volume: float = DEFAULT_VOICE_VOLUME
+var music_muted: bool = false
+var sfx_muted: bool = false
 var bank: int = 0
 ## id da melhoria -> nível comprado
 var upgrades: Dictionary = {}
@@ -152,6 +167,77 @@ func set_voice_hint(enabled: bool) -> void:
 	save_data()
 
 
+## Volume de um canal de 0 a 1.
+func volume(channel: Channel) -> float:
+	match channel:
+		Channel.MUSIC:
+			return music_volume
+		Channel.VOICE:
+			return voice_volume
+	return sfx_volume
+
+
+## Mudo de um canal. O da dica falada é a própria dica desligada.
+func is_muted(channel: Channel) -> bool:
+	match channel:
+		Channel.MUSIC:
+			return music_muted
+		Channel.VOICE:
+			return not voice_hint
+	return sfx_muted
+
+
+## Volume que toca de verdade: zero quando o canal está mudo.
+func effective_volume(channel: Channel) -> float:
+	return 0.0 if is_muted(channel) else volume(channel)
+
+
+func set_volume(channel: Channel, value: float) -> void:
+	value = clampf(value, 0.0, 1.0)
+	match channel:
+		Channel.MUSIC:
+			music_volume = value
+		Channel.VOICE:
+			voice_volume = value
+		Channel.SFX:
+			sfx_volume = value
+	audio_options_changed.emit()
+	save_data()
+
+
+func set_muted(channel: Channel, muted: bool) -> void:
+	match channel:
+		Channel.MUSIC:
+			music_muted = muted
+		Channel.VOICE:
+			voice_hint = not muted
+			voice_hint_changed.emit(voice_hint)
+		Channel.SFX:
+			sfx_muted = muted
+	audio_options_changed.emit()
+	save_data()
+
+
+## Começa do zero: recordes, biscoitos guardados, melhorias, itens, adereços e
+## álbum. Volumes, mudos e dica falada continuam como estão.
+func reset_progress() -> void:
+	high_score = 0
+	best_words = 0
+	bank = 0
+	upgrades = {}
+	items = {}
+	owned_accessories.clear()
+	accessory = &""
+	album.clear()
+	save_data()
+	high_score_changed.emit(high_score)
+	best_words_changed.emit(best_words)
+	bank_changed.emit(bank)
+	shop_changed.emit()
+	accessory_changed.emit(accessory)
+	progress_reset.emit()
+
+
 func load_data() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
@@ -164,8 +250,11 @@ func load_data() -> void:
 	items = cfg.get_value("shop", "items", {})
 	owned_accessories.assign(cfg.get_value("shop", "accessories", []))
 	accessory = cfg.get_value("shop", "accessory", &"")
-	music_volume = cfg.get_value("options", "music_volume", 0.8)
-	sfx_volume = cfg.get_value("options", "sfx_volume", 1.0)
+	music_volume = cfg.get_value("options", "music_volume", DEFAULT_MUSIC_VOLUME)
+	sfx_volume = cfg.get_value("options", "sfx_volume", DEFAULT_SFX_VOLUME)
+	voice_volume = cfg.get_value("options", "voice_volume", DEFAULT_VOICE_VOLUME)
+	music_muted = cfg.get_value("options", "music_muted", false)
+	sfx_muted = cfg.get_value("options", "sfx_muted", false)
 	voice_hint = cfg.get_value("options", "voice_hint", true)
 
 
@@ -181,6 +270,9 @@ func save_data() -> void:
 	cfg.set_value("shop", "accessory", accessory)
 	cfg.set_value("options", "music_volume", music_volume)
 	cfg.set_value("options", "sfx_volume", sfx_volume)
+	cfg.set_value("options", "voice_volume", voice_volume)
+	cfg.set_value("options", "music_muted", music_muted)
+	cfg.set_value("options", "sfx_muted", sfx_muted)
 	cfg.set_value("options", "voice_hint", voice_hint)
 	var err := cfg.save(SAVE_PATH)
 	if err != OK:

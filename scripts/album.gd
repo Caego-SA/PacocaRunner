@@ -1,7 +1,7 @@
 extends Control
 ## Álbum de palavras: cada palavra acertada nos desafios entra na página da
 ## sua grafia (s, ss, ç, z, g, j, r, rr). Página completa dá biscoitos.
-## Também liga e desliga a dica falada.
+## (A dica falada liga e desliga nas Opções.)
 
 signal closed
 
@@ -9,14 +9,11 @@ const MSG_TOTAL := "%d de %d palavras"
 const MSG_PAGE := "%s  ·  %d/%d"
 const MSG_REWARD := "Complete uma página e ganhe %d biscoitos"
 const MSG_PAGE_DONE := "Página completa!"
-const MSG_VOICE_ON := "Dica falada: ligada"
-const MSG_VOICE_OFF := "Dica falada: desligada"
 const HIDDEN_LETTER := "?"
 const COLOR_KNOWN := Color("#7BE08F")
 const COLOR_PAGE_DONE := Color("#FFD24A")
 
 var _total_label: Label
-var _voice_button: Button
 var _list: VBoxContainer
 
 
@@ -33,9 +30,6 @@ func _ready() -> void:
 	_total_label = UiStyle.label("", 28, true, UiStyle.TEXT_SOFT)
 	column.add_child(_total_label)
 	column.add_child(UiStyle.label(MSG_REWARD % SaveManager.ALBUM_PAGE_REWARD, 20, false, UiStyle.TEXT_DIM))
-	_voice_button = UiStyle.button("", 24, UiStyle.GREEN, UiStyle.GREEN_DARK)
-	_voice_button.pressed.connect(_on_voice_pressed)
-	column.add_child(_voice_button)
 	_list = UiStyle.scroll(column)
 	hide()
 
@@ -53,18 +47,7 @@ func close() -> void:
 	closed.emit()
 
 
-func _on_voice_pressed() -> void:
-	AudioManager.play(&"tap")
-	SaveManager.set_voice_hint(not SaveManager.voice_hint)
-	_update_voice_button()
-
-
-func _update_voice_button() -> void:
-	_voice_button.text = MSG_VOICE_ON if SaveManager.voice_hint else MSG_VOICE_OFF
-
-
 func _refresh() -> void:
-	_update_voice_button()
 	for child in _list.get_children():
 		child.queue_free()
 	var total := 0
