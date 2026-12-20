@@ -37,7 +37,7 @@ Siga a direção de arte aprovada (link acima). Em resumo:
 - Tela vertical (720×1280). Câmera baixa e próxima, atrás da Paçoca. Sombra real só perto da câmera; neblina a partir de ~18 m.
 - Modelos low poly em glTF (`.glb`), texturas pintadas à mão em atlas de até 1024 px (Paçoca 1024 px). Sem fotos e sem mapas de normal.
 - Paçoca: fulva `#E3A464`, focinho `#4A3328`, orelhas escuras por fora `#5A3B2C` e rosa por dentro `#F2A9A3`, bandana rosa `#D93F7E`.
-- Código dos obstáculos: caixote de madeira = desviar, cavalete listrado vermelho e branco = pular, faixa azul = deslizar. Moedas douradas com pata.
+- Código dos obstáculos: caixote de madeira = desviar, cavalete listrado vermelho e branco ou buraco de contorno orgânico numa faixa = pular, faixa azul = deslizar. Moedas douradas com pata.
 - Interface: pílulas azul-marinho `#1E3A66` a 75%, botões laranja `#FF9F1C`, fontes Baloo 2 (títulos e números) e Nunito (textos).
 - A Paçoca é gerada por `tools/blender/build_pacoca.py` (Blender 5.0): malha, textura pintada, esqueleto e animações `idle`, `run`, `jump`, `slide`, `crash` (com piscadas, língua e ponta da bandana balançando, e cara de susto na batida). Para mudar o modelo, edite o script e rode de novo; não edite o `.glb` à mão.
 - O cenário do calçadão do rio sai de `tools/blender/build_scenery.py`: cada peça é um objeto do `scenery.glb`, com a cor pintada nos vértices. O `SceneryKit` entrega as malhas já com o material toon, e cada segmento da pista junta as cópias de uma peça numa `MultiMeshInstance3D` (uma chamada de desenho por peça).

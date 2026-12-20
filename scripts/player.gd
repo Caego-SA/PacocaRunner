@@ -32,6 +32,8 @@ const ROLL_SMOOTH := 8.0 ## suavização da inclinação lateral
 const FALL_DEATH_DEPTH := 2.0 ## metros abaixo da rua para contar a queda
 const EDGE_TOLERANCE := 0.4 ## degrau máximo ao pousar na borda de um buraco
 const SIDE_HIT_MARGIN := 0.5 ## distância lateral que separa raspão de batida de frente
+const PIT_FALL_DEPTH := -1.4 ## metros que a Paçoca afunda ao cair num buraco
+const PIT_FALL_TIME := 0.35
 const JUMP_PITCH_VARIATION := 0.05 ## variação do tom do som de pulo
 const LANE_PITCH_VARIATION := 0.08
 
@@ -257,6 +259,8 @@ func _on_area_entered(area: Area3D) -> void:
 		var obstacle_x := PatternGenerator.lane_x(area.lane)
 		if absf(lateral - obstacle_x) > SIDE_HIT_MARGIN and lane != _previous_lane:
 			_stumble()
+		elif area.kind == PatternGenerator.Obstacle.PIT:
+			_fall_into_pit()
 		else:
 			_die("crash")
 	elif area.is_in_group("coins") and area.has_method("collect"):
@@ -287,6 +291,15 @@ func _die(reason: String) -> void:
 	_visual.rotation.z = PI / 2.0 # tomba de lado
 	_visual.position.y = 0.3
 	GameState.end_run(reason)
+
+
+## Pisou no buraco: some para dentro dele antes de acabar a corrida.
+func _fall_into_pit() -> void:
+	mode = Mode.DEAD
+	_play(ANIM_CRASH)
+	var tween := create_tween()
+	tween.tween_property(_visual, "position:y", PIT_FALL_DEPTH, PIT_FALL_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	GameState.end_run("pit")
 
 
 func _play(animation: StringName) -> void:

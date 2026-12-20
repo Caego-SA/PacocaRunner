@@ -22,6 +22,7 @@ func _init() -> void:
 	test_gap_only_after_straight()
 	test_no_cart_when_disallowed()
 	test_magnet_spacing()
+	test_pits_appear_and_are_jumpable()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -162,3 +163,14 @@ func test_magnet_spacing() -> void:
 				since_last = 0
 				magnets += 1
 		check(magnets > 0, "nenhum ímã em 400 trechos (semente %d)" % seed_value)
+
+
+func test_pits_appear_and_are_jumpable() -> void:
+	check(Generator.is_jumpable(Generator.Obstacle.PIT), "buraco deveria ser pulável")
+	check(Generator.is_passable([Generator.Obstacle.PIT, Generator.Obstacle.BLOCK, Generator.Obstacle.BLOCK] as Array[int]),
+		"fileira com buraco deveria ter saída")
+	var gen := Generator.new(5)
+	var pits := 0
+	for i in 500:
+		pits += gen.make_row(0.5).count(Generator.Obstacle.PIT)
+	check(pits > 0, "nenhum buraco em 500 fileiras")

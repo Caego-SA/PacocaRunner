@@ -6,7 +6,8 @@ extends RefCounted
 ## Regra principal: toda fileira tem pelo menos uma faixa passável
 ## (vazia, pulável ou deslizável).
 
-enum Obstacle { NONE, LOW, HIGH, BLOCK, CART }
+## PIT: buraco no chão de uma faixa só (pular por cima).
+enum Obstacle { NONE, LOW, HIGH, BLOCK, CART, PIT }
 enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP, CURVE_LEFT, CURVE_RIGHT }
 
 const LANES := 3
@@ -16,6 +17,7 @@ const LANE_WIDTH := 2.5 ## distância entre os centros das faixas, em metros
 const WEIGHT_BLOCK := 0.4
 const WEIGHT_LOW := 0.25
 const WEIGHT_HIGH := 0.25
+const WEIGHT_PIT := 0.2
 const WEIGHT_CART_MAX := 0.15
 
 ## Chance de 2 obstáculos na fileira (multiplicada pela dificuldade).
@@ -62,9 +64,14 @@ static func lane_x(lane: int) -> float:
 
 static func is_passable(row: Array[int]) -> bool:
 	for kind in row:
-		if kind == Obstacle.NONE or kind == Obstacle.LOW or kind == Obstacle.HIGH:
+		if kind == Obstacle.NONE or kind == Obstacle.HIGH or is_jumpable(kind):
 			return true
 	return false
+
+
+## Obstáculos que se passam pulando: o cavalete e o buraco.
+static func is_jumpable(kind: int) -> bool:
+	return kind == Obstacle.LOW or kind == Obstacle.PIT
 
 
 ## Lado da curva: -1 esquerda, 1 direita, 0 sem curva.
@@ -194,7 +201,7 @@ func free_lane(row: Array[int]) -> int:
 
 func _pick_kind(difficulty: float) -> int:
 	var cart_weight := WEIGHT_CART_MAX * difficulty
-	var total := WEIGHT_BLOCK + WEIGHT_LOW + WEIGHT_HIGH + cart_weight
+	var total := WEIGHT_BLOCK + WEIGHT_LOW + WEIGHT_HIGH + WEIGHT_PIT + cart_weight
 	var roll := rng.randf() * total
 	if roll < WEIGHT_BLOCK:
 		return Obstacle.BLOCK
@@ -204,6 +211,9 @@ func _pick_kind(difficulty: float) -> int:
 	roll -= WEIGHT_LOW
 	if roll < WEIGHT_HIGH:
 		return Obstacle.HIGH
+	roll -= WEIGHT_HIGH
+	if roll < WEIGHT_PIT:
+		return Obstacle.PIT
 	return Obstacle.CART
 
 

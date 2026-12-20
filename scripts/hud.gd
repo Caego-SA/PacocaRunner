@@ -9,6 +9,7 @@ const END_REASONS := {
 	"crash": "A Paçoca bateu!",
 	"wall": "Faltou virar na curva!",
 	"fall": "A Paçoca caiu no canal!",
+	"pit": "A Paçoca caiu num buraco!",
 }
 
 @onready var _score_label: Label = %ScoreLabel
