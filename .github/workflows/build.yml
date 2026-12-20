@@ -98,13 +98,94 @@ jobs:
         with:
           name: pacoca-run-windows
           path: build/windows
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
+          name: pacoca-run-web
           path: build/web
+
+  android:
+    name: Exportar Android (APK de teste)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache do Godot e templates do Android
+        id: cache-android
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-android-${{ env.GODOT_RELEASE }}
+
+      - name: Baixar Godot e templates
+        if: steps.cache-android.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot ~/.local/share/godot/export_templates
+          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_RELEASE}_linux.x86_64 ~/godot/godot
+          curl -sSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          cd /tmp/tpl/templates
+          cp version.txt android_debug.apk android_release.apk \
+            ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # A chave de teste fica guardada no cache para o APK novo poder
+      # atualizar o que já está instalado no celular (mesma assinatura).
+      - name: Cache da chave de teste
+        id: cache-keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/android-keystore
+          key: android-debug-keystore-v1
+
+      - name: Criar chave de teste
+        if: steps.cache-keystore.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/android-keystore
+          keytool -genkeypair -keystore ~/android-keystore/debug.keystore \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Configurar o Godot para o Android
+        run: |
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-${GODOT_VERSION}.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "${HOME}/android-keystore/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Exportar APK
+        run: |
+          mkdir -p build/android
+          touch build/.gdignore
+          ~/godot/godot --headless --import
+          ~/godot/godot --headless --export-debug "Android" build/android/PacocaAdventure.apk 2>&1 | tee export.log
+          test -s build/android/PacocaAdventure.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacoca-adventure-android
+          path: build/android/PacocaAdventure.apk
 
   deploy-web:
     name: Publicar Web no GitHub Pages
-    needs: export
+    needs: [export, android]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -114,5 +195,22 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacoca-run-web
+          path: site
+
+      # O APK de teste fica no mesmo site: .../pacoca-adventure.apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacoca-adventure-android
+          path: apk
+
+      - run: mv apk/PacocaAdventure.apk site/pacoca-adventure.apk
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
       - id: deployment
         uses: actions/deploy-pages@v4
