@@ -25,6 +25,16 @@ uniform float rim_width : hint_range(0.0, 1.0) = 0.35;
 uniform float specular_amount : hint_range(0.0, 1.0) = 0.12;
 uniform float specular_size : hint_range(1.0, 256.0) = 40.0;
 
+// Noite (centro da cidade): 0 de dia, 1 de noite. Global, o Backdrop muda
+// com RenderingServer.global_shader_parameter_set na troca de cenário.
+global uniform float night_amount;
+uniform vec4 night_sky_color : source_color = vec4(0.36, 0.42, 0.78, 1.0);
+uniform vec4 night_ground_color : source_color = vec4(0.42, 0.36, 0.5, 1.0);
+uniform float night_ambient : hint_range(0.0, 1.0) = 0.75; // quanto da luz ambiente sobra à noite
+// Brilho próprio (janelas, postes, letreiros): vem do alfa da cor dos
+// vértices, invertido (alfa 1 = sem brilho), como o build_scenery.py pinta.
+uniform float glow_strength : hint_range(0.0, 8.0) = 2.4;
+
 // Textura pintada: leve variação de cor para não parecer plástico
 uniform float paint_noise : hint_range(0.0, 0.3) = 0.05;
 uniform float paint_scale = 2.5;
@@ -161,8 +171,11 @@ void fragment() {
 
 	// luz do céu por cima, rebatida quente por baixo
 	vec3 world_normal = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	vec3 hemi = mix(ground_color.rgb, sky_color.rgb, world_normal.y * 0.5 + 0.5);
-	EMISSION = base * hemi * ambient_strength;
+	float hemi_t = world_normal.y * 0.5 + 0.5;
+	vec3 hemi = mix(ground_color.rgb, sky_color.rgb, hemi_t);
+	vec3 night_hemi = mix(night_ground_color.rgb, night_sky_color.rgb, hemi_t) * night_ambient;
+	hemi = mix(hemi, night_hemi, night_amount);
+	EMISSION = base * hemi * ambient_strength + base * (1.0 - COLOR.a) * glow_strength;
 }
 
 void light() {

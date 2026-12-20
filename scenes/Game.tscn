@@ -64,9 +64,11 @@ directional_shadow_max_distance = 25.0
 [node name="TrackManager" type="Node3D" parent="."]
 script = ExtResource("2_track")
 
-[node name="Backdrop" type="Node3D" parent="." node_paths=PackedStringArray("target")]
+[node name="Backdrop" type="Node3D" parent="." node_paths=PackedStringArray("target", "world_environment", "sun")]
 script = ExtResource("7_backdrop")
 target = NodePath("../Player")
+world_environment = NodePath("../WorldEnvironment")
+sun = NodePath("../Sun")
 
 [node name="Player" parent="." instance=ExtResource("3_player")]
 
