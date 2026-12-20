@@ -26,6 +26,7 @@ shaders/         toon.gdshader (cartoon pintado: rampa suave, sombra lilás, pad
 materials/       materiais .tres que usam os shaders
 assets/          models (.glb), audio, textures, fonts
 tests/           testes de lógica pura (run_tests.gd, sem dependências)
+tools/blender/   scripts que geram modelos (build_pacoca.py → assets/models/pacoca.glb)
 ```
 
 ## Arte
@@ -36,6 +37,7 @@ Siga a direção de arte aprovada (link acima). Em resumo:
 - Paçoca: fulva `#E3A464`, focinho `#4A3328`, orelhas escuras por fora `#5A3B2C` e rosa por dentro `#F2A9A3`, bandana rosa `#D93F7E`.
 - Código dos obstáculos: caixote de madeira = desviar, cavalete listrado vermelho e branco = pular, faixa azul = deslizar. Moedas douradas com pata.
 - Interface: pílulas azul-marinho `#1E3A66` a 75%, botões laranja `#FF9F1C`, fontes Baloo 2 (títulos e números) e Nunito (textos).
+- A Paçoca é gerada por `tools/blender/build_pacoca.py` (Blender 5.0): malha, textura pintada, esqueleto e animações `idle`, `run`, `jump`, `slide`, `crash`. Para mudar o modelo, edite o script e rode de novo; não edite o `.glb` à mão.
 - Todo asset de terceiros entra em `CREDITS.md` com origem e licença (preferir CC0).
 
 ## Comandos (headless)
