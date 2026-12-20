@@ -1,0 +1,44 @@
+# Paçoca Run — regras do projeto
+
+Infinite runner 3D em cel shading. Protagonista: Paçoca, bulldog francesa fulva.
+Plano completo: https://claude.ai/artifact/BDqsMLDouKjTvFVqsc3tYd
+
+## Versões fixas
+- **Godot 4.8 stable** (GDScript). Não use APIs de outras versões nem C#.
+- Renderizador `mobile` no PC/Android e `gl_compatibility` no Web. Todo shader precisa funcionar nos dois.
+
+## Convenções de código
+- Identificadores em inglês (`snake_case` para funções e variáveis, `PascalCase` para classes e nós). Comentários e textos para o jogador em português.
+- Tipagem estática sempre: `var speed: float`, `func foo() -> void`, `:=` quando o tipo é óbvio.
+- Um script por cena, na pasta `scripts/` (autoloads em `autoload/`).
+- As partes conversam por **sinais**. Só o `GameState` guarda pontos, velocidade e estado; outros nós leem e reagem aos sinais dele.
+- Nada de `get_node` com caminhos longos entre cenas diferentes. Use `@onready` para filhos diretos e sinais para o resto.
+- Valores de ajuste (velocidade, larguras de faixa) como `const` ou `@export`, nunca números soltos no meio do código.
+
+## Estrutura
+```
+autoload/        GameState, SaveManager, AudioManager
+scenes/          Game.tscn e demais cenas
+scenes/chunks/   trechos de pista (20 m cada)
+scripts/         um .gd por cena
+shaders/         toon.gdshader (luz em faixas) e outline.gdshader (casco invertido)
+materials/       materiais .tres que usam os shaders
+assets/          models (.glb), audio, textures
+tests/           testes GUT (lógica pura)
+```
+
+## Arte
+- Todo modelo usa o material toon (`materials/toon_*.tres`). O contorno entra como `next_pass`.
+- Modelos low poly em glTF (`.glb`), texturas planas pequenas (até 256 px). Sem mapas de normal.
+- Todo asset de terceiros entra em `CREDITS.md` com origem e licença (preferir CC0).
+
+## Comandos (headless)
+```
+godot --headless --import                      # importa os assets
+godot --headless --quit-after 60               # roda o jogo por 60 frames e mostra erros
+godot --headless --export-release "Web"        # também "Linux" e "Windows"
+```
+Antes de abrir PR: rodar o import e o jogo headless sem nenhum `SCRIPT ERROR`.
+
+## Escopo
+Siga o roadmap por fases do plano. Tudo fora do MVP (loja, missões, biomas extras, placar online) vai para uma issue com o rótulo `depois`, não para o código.

@@ -1,0 +1,15 @@
+# Godot
+.godot/
+/android/
+*.translation
+
+# Builds locais
+/build/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Arquivos de backup do Blender
+*.blend1
+*.blend2
