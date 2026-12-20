@@ -20,9 +20,10 @@ const BRIDGE_POSITION := Vector3(95.0, -4.5, -120.0)
 const BRIDGE_YAW := deg_to_rad(70.0)
 const MOUNTAINS_DISTANCE := 175.0
 const MOUNTAINS_SCALE := 1.3
-## Água da cachoeira, na frente do paredão das montanhas (medidas do build_scenery.py).
-const WATERFALL_SIZE := Vector2(10.0, 50.0)
-const WATERFALL_CENTER := Vector3(0.0, 29.0, -1.6)
+## Água da cachoeira, na frente do paredão entre as duas montanhas
+## (medidas do build_scenery.py: WATERFALL_TOP = 42, vão de 10 m).
+const WATERFALL_SIZE := Vector2(8.0, 40.0)
+const WATERFALL_CENTER := Vector3(0.0, 22.0, -1.6)
 ## Chão longe da pista: água no calçadão, mata escura na floresta.
 const FLOOR_COLOR_TOWN := Color(0.235, 0.561, 0.722)
 const FLOOR_COLOR_FOREST := Color(0.18, 0.36, 0.2)
