@@ -5,10 +5,11 @@ extends CanvasLayer
 
 const MSG_MENU := "Paçoca Adventure\n\nToque na tela ou aperte Espaço para correr\n\nDeslize para os lados: troca de faixa e vira nas curvas\nPara cima: pula · Para baixo: desliza\n\nComplete a palavra: passe pelo portão com a letra certa!"
 const MSG_PAUSED := "Pausado\n\nToque em II ou aperte Esc para continuar"
-const MSG_GAME_OVER := "%s\n%s\n\nPontos: %d · Recorde: %d%s\n\nToque ou aperte Espaço para correr de novo"
+const MSG_GAME_OVER := "%s\n%s\n\nPontos: %d · Recorde: %d\nDistância: %d m%s\n\nToque ou aperte Espaço para correr de novo"
 const MSG_WORDS := "\nPalavras certas: %d · Recorde: %d"
 const MSG_WORDS_RECORD := "\nNovo recorde de palavras: %d!"
 const MSG_RECORDS := "Recorde: %d · Palavras: %d"
+const MSG_DISTANCE := "%d m"
 const MSG_WRONG := "Ops! O certo é %s."
 const HINT_ASK := "Complete a palavra"
 const HINT_RIGHT := "Isso! +%d"
@@ -36,6 +37,7 @@ const END_REASONS := {
 @onready var _magnet_pill: PanelContainer = %MagnetPill
 @onready var _magnet_bar: ProgressBar = %MagnetBar
 @onready var _words_label: Label = %WordsLabel
+@onready var _distance_label: Label = %DistanceLabel
 @onready var _challenge_panel: PanelContainer = %ChallengePanel
 @onready var _challenge_hint: Label = %ChallengeHint
 @onready var _challenge_word: Label = %ChallengeWord
@@ -56,11 +58,13 @@ func _ready() -> void:
 	SaveManager.high_score_changed.connect(_on_high_score_changed)
 	SaveManager.best_words_changed.connect(_on_high_score_changed)
 	GameState.words_changed.connect(_on_words_changed)
+	GameState.distance_changed.connect(_on_distance_changed)
 	_pause_button.pressed.connect(GameState.toggle_pause)
 	_pause_button.pressed.connect(AudioManager.play.bind(&"tap", 0.0, 1.0))
 	_on_score_changed(GameState.score)
 	_on_coins_changed(GameState.coins)
 	_on_words_changed(GameState.words_right)
+	_on_distance_changed(int(GameState.distance))
 	_on_high_score_changed(SaveManager.high_score)
 	_on_state_changed(GameState.state)
 
@@ -125,6 +129,10 @@ func _on_high_score_changed(_value: int) -> void:
 	_record_label.text = MSG_RECORDS % [SaveManager.high_score, SaveManager.best_words]
 
 
+func _on_distance_changed(meters: int) -> void:
+	_distance_label.text = MSG_DISTANCE % meters
+
+
 func _on_words_changed(words: int) -> void:
 	_words_label.text = "%d" % words
 
@@ -152,7 +160,7 @@ func _on_run_ended(score: int, is_record: bool, reason: String) -> void:
 	var words := MSG_WORDS % [GameState.words_right, SaveManager.best_words]
 	if GameState.words_record:
 		words = MSG_WORDS_RECORD % GameState.words_right
-	_show_message(MSG_GAME_OVER % [cause, title, score, SaveManager.high_score, words])
+	_show_message(MSG_GAME_OVER % [cause, title, score, SaveManager.high_score, int(GameState.distance), words])
 
 
 func _show_message(text: String) -> void:

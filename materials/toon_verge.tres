@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/toon.gdshader" id="1_toon"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_toon")
+shader_parameter/albedo = Color(0.455, 0.588, 0.286, 1)
+shader_parameter/rim_amount = 0.05
+shader_parameter/paint_noise = 0.14
+shader_parameter/paint_scale = 1.2

@@ -11,6 +11,10 @@ enum Obstacle { NONE, LOW, HIGH, BLOCK, CART, PIT }
 enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP, CURVE_LEFT, CURVE_RIGHT }
 
 const LANES := 3
+## Cenários: o calçadão do rio no começo e, depois de FOREST_DISTANCE metros,
+## a estrada de terra na floresta até a cachoeira do Piraí.
+enum Biome { TOWN, FOREST }
+const FOREST_DISTANCE := 800.0
 const LANE_WIDTH := 2.5 ## distância entre os centros das faixas, em metros
 
 ## Pesos do sorteio de cada tipo. O carrinho só aparece com dificuldade.
@@ -94,6 +98,11 @@ static func segment_turn_steps(kind: int) -> int:
 	if is_corner(kind):
 		return segment_turn(kind) * 2
 	return segment_turn(kind)
+
+
+## Cenário de um trecho que começa a `distance` metros da largada.
+static func biome_at(distance: float) -> int:
+	return Biome.FOREST if distance >= FOREST_DISTANCE else Biome.TOWN
 
 
 static func segment_rise(kind: int) -> float:
