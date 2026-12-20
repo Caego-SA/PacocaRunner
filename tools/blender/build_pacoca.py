@@ -40,9 +40,11 @@ PUPIL = "#1E120C"
 PAD = "#3E2B24"
 BANDANA = "#D93F7E"
 BANDANA_DOT = "#FFF1F6"
+TONGUE = "#F07A8A"
+WRINKLE = "#B9773F"
 
 # Partes (índice de material provisório, usado para pintar e para os pesos)
-PART_BODY, PART_EAR_L, PART_EAR_R, PART_EYE_L, PART_EYE_R, PART_NOSE, PART_BANDANA = range(7)
+PART_BODY, PART_EAR_L, PART_EAR_R, PART_EYE_L, PART_EYE_R, PART_NOSE, PART_BANDANA, PART_TONGUE = range(8)
 
 
 def hex_rgb(h):
@@ -91,6 +93,8 @@ def build_body():
         add_ball(mb, (0.17 * side, 0.54, 0.8), 0.16, stiffness=2.0)
     add_ball(mb, (0, 0.6, 0.82), 0.13, (1.35, 0.6, 0.85), stiffness=2.0)
     add_ball(mb, (0, 0.56, 0.72), 0.11, (1.3, 0.8, 0.6), stiffness=2.0)
+    for side in (-1, 1):
+        add_ball(mb, (0.075 * side, 0.64, 0.77), 0.075, (1.0, 0.8, 0.9), stiffness=2.4)  # bochechas do focinho
     # pernas curtas e grossas, coxas traseiras e patas
     for side in (-1, 1):
         for y, x in ((0.22, 0.16), (-0.3, 0.17)):
@@ -98,7 +102,7 @@ def build_body():
             add_ball(mb, (x * side, y + 0.035, 0.055), 0.095, (1.0, 1.3, 0.7), stiffness=2.2)
         add_ball(mb, (0.16 * side, -0.27, 0.36), 0.19, (0.8, 1.1, 1.1), stiffness=1.8)
     # rabinho curto
-    add_ball(mb, (0, -0.48, 0.55), 0.09, (1.0, 1.1, 0.9), stiffness=1.8)
+
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
     mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph))
@@ -130,13 +134,15 @@ def surface_hit(body, origin, direction):
 
 def find_features(body):
     for side, key in ((-1, "eye.L"), (1, "eye.R")):
-        loc, normal = surface_hit(body, (0.14 * side, 1.5, 0.93), (0, -1, 0))
+        loc, normal = surface_hit(body, (0.15 * side, 1.5, 0.925), (0, -1, 0))
         FEATURES[key] = (loc - normal * 0.022, normal)
     loc, normal = surface_hit(body, (0, 1.5, 0.855), (0, -1, 0))
     FEATURES["nose"] = (loc, normal)
     for side, key in ((-1, "ear.L"), (1, "ear.R")):
-        loc, normal = surface_hit(body, (0.18 * side, 0.38, 2.0), (0, 0, -1))
+        loc, normal = surface_hit(body, (0.17 * side, 0.37, 2.0), (0, 0, -1))
         FEATURES[key] = (loc, normal)
+    loc, normal = surface_hit(body, (0, -1.5, 0.6), (0, 1, 0))
+    FEATURES["tail"] = (loc + Vector((0, -0.035, 0.0)), normal)
 
 
 def apply_modifiers(obj):
@@ -155,7 +161,7 @@ def set_part(obj, part):
     # um material provisório por parte, na mesma ordem em todo objeto, para o
     # índice sobreviver ao join
     if not PART_MATERIALS:
-        for i in range(PART_BANDANA + 1):
+        for i in range(PART_TONGUE + 1):
             PART_MATERIALS.append(bpy.data.materials.new("part_%d" % i))
     obj.data.materials.clear()
     for m in PART_MATERIALS:
@@ -183,42 +189,64 @@ def sphere(name, part, loc, scale, rot=(0, 0, 0), segments=16, rings=10):
     return mesh_object(name, bm, part, m)
 
 
+EAR_SIZE = Vector((0.115, 0.075, 0.185))  # meia largura, meia espessura e meia altura
+EAR_SINK = 0.07  # quanto a base entra na cabeça
+
+
 def build_ear(side):
-    """Orelha de morcego: concha arredondada, com a frente côncava."""
+    """Orelha de morcego: alta, em pé, ponta arredondada e frente em concha."""
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=1.0)
+    bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=14, radius=1.0)
     for v in bm.verts:
         x, y, z = v.co
-        y = y * 0.32
+        y = y * 0.45
+        # concha: a frente afunda no meio, deixando uma borda grossa
         if y > 0:
-            y -= 0.22 * (1.0 - min(1.0, x * x + (z * 0.9) ** 2))
-        width = 1.0 - 0.3 * max(0.0, z)
+            y -= 0.55 * max(0.0, 1.0 - (x / 0.85) ** 2 - ((z - 0.1) / 0.95) ** 2)
+        # base larga e ponta arredondada mais estreita
+        width = 1.0 - 0.38 * max(0.0, z) ** 1.5
         v.co = Vector((x * width, y, z + 1.0))  # base da orelha na origem
     base, _ = FEATURES["ear.L" if side < 0 else "ear.R"]
-    m = Matrix.LocRotScale(
-        base + Vector((0.0, 0.0, -0.06)),
-        Euler((math.radians(-6), 0, math.radians(-14 * side))),
-        Vector((0.145, 0.16, 0.175)),
-    )
-    m = m @ Matrix.Rotation(math.radians(-22 * side), 4, "Y") @ Matrix.Rotation(math.radians(-20 * side), 4, "Z")
+    m = Matrix.Translation(base + Vector((0.0, 0.0, -EAR_SINK)))
+    m = m @ Matrix.Rotation(math.radians(-16 * side), 4, "Y")  # abre para fora
+    m = m @ Matrix.Rotation(math.radians(-22 * side), 4, "Z")  # vira a concha para a frente e o lado
+    m = m @ Matrix.Rotation(math.radians(-6), 4, "X")
+    m = m @ Matrix.Diagonal(EAR_SIZE.to_4d())
+    m[3][3] = 1.0
+    FEATURES["ear_matrix.L" if side < 0 else "ear_matrix.R"] = m.copy()
     return mesh_object("Ear", bm, PART_EAR_L if side < 0 else PART_EAR_R, m)
 
 
-def shrinkwrap(obj, target, offset):
+def shrinkwrap(obj, target, offset, project_y=False):
     mod = obj.modifiers.new("Shrinkwrap", "SHRINKWRAP")
     mod.target = target
-    mod.wrap_method = "NEAREST_SURFACEPOINT"
     mod.wrap_mode = "OUTSIDE_SURFACE"
     mod.offset = offset
+    if project_y:
+        # projeta para trás (eixo Y), para a ponta do lenço deitar no peito
+        mod.wrap_method = "PROJECT"
+        mod.use_project_y = True
+        mod.use_negative_direction = True
+        mod.use_positive_direction = False
+    else:
+        mod.wrap_method = "NEAREST_SURFACEPOINT"
     apply_modifiers(obj)
 
 
+def thicken(obj, thickness):
+    solid = obj.modifiers.new("Solidify", "SOLIDIFY")
+    solid.thickness = thickness
+    solid.offset = 1.0
+    apply_modifiers(obj)
+    set_part(obj, PART_BANDANA)
+
+
 def build_bandana(body):
-    """Lenço no pescoço: faixa colada ao corpo e ponta triangular no peito."""
+    """Lenço no pescoço: faixa larga colada ao corpo e ponta triangular no peito."""
     bm = bmesh.new()
-    ring = 28
-    width = 0.075
-    center = Vector((0, 0.31, 0.63))
+    ring = 32
+    width = 0.1
+    center = Vector((0, 0.31, 0.64))
     axis = Vector((0, 0.5, 0.86)).normalized()
     u = Vector((1, 0, 0))
     w = axis.cross(u).normalized()
@@ -226,33 +254,40 @@ def build_bandana(body):
     for i in range(ring):
         a = 2 * math.pi * i / ring
         radial = u * math.cos(a) + w * math.sin(a)
-        rows.append([bm.verts.new(center + radial * 0.34 + axis * h) for h in (-width / 2, width / 2)])
+        rows.append([bm.verts.new(center + radial * 0.34 + axis * h) for h in (-width / 2, 0.0, width / 2)])
     for i in range(ring):
-        a0, a1 = rows[i]
-        b0, b1 = rows[(i + 1) % ring]
-        bm.faces.new((a0, b0, b1, a1))
-    # ponta triangular
-    tip_rows, cols = 6, 7
+        a = rows[i]
+        b = rows[(i + 1) % ring]
+        bm.faces.new((a[0], b[0], b[1], a[1]))
+        bm.faces.new((a[1], b[1], b[2], a[2]))
+    band = mesh_object("Band", bm, PART_BANDANA, Matrix.Identity(4))
+    shrinkwrap(band, body, 0.018)
+    set_part(band, PART_BANDANA)
+    thicken(band, 0.016)
+
+    # ponta triangular: cada ponto é lançado para trás até encostar no peito
+    bm = bmesh.new()
+    tip_rows, cols = 8, 9
     grid = []
     for r in range(tip_rows + 1):
         t = r / tip_rows
-        half = 0.17 * (1.0 - t) + 0.01
-        grid.append([bm.verts.new(((c / (cols - 1) * 2 - 1) * half, 0.75, 0.6 - t * 0.22)) for c in range(cols)])
+        half = 0.2 * (1.0 - t) ** 1.1 + 0.012
+        row = []
+        for c in range(cols):
+            x = (c / (cols - 1) * 2 - 1) * half
+            z = 0.62 - t * 0.27
+            ok, loc, normal, _ = body.ray_cast(Vector((x, 1.5, z)), Vector((0, -1, 0)))
+            if not ok:  # beirada fora do peito: usa o ponto mais próximo
+                _, loc, normal, _ = body.closest_point_on_mesh(Vector((x, 0.55, z)))
+            # a ponta descola um pouco do peito, como pano caindo
+            row.append(bm.verts.new(loc + Vector((0, 0.022 + 0.03 * t, 0))))
+        grid.append(row)
     for r in range(tip_rows):
         for c in range(cols - 1):
             bm.faces.new((grid[r][c], grid[r + 1][c], grid[r + 1][c + 1], grid[r][c + 1]))
-    obj = mesh_object("Bandana", bm, PART_BANDANA, Matrix.Identity(4))
-    shrinkwrap(obj, body, 0.02)
-    set_part(obj, PART_BANDANA)
-    # dá um pouco de volume: a ponta e a faixa ficam dos dois lados
-    solid = obj.modifiers.new("Solidify", "SOLIDIFY")
-    solid.thickness = 0.012
-    solid.offset = 1.0
-    apply_modifiers(obj)
-    set_part(obj, PART_BANDANA)
-    knot_loc = surface_hit(body, (0, 1.5, 0.6), (0, -1, 0))[0]
-    knot = sphere("Knot", PART_BANDANA, knot_loc + Vector((0, 0.03, 0.0)), (0.055, 0.035, 0.045), segments=10, rings=6)
-    return [obj, knot]
+    flap = mesh_object("Flap", bm, PART_BANDANA, Matrix.Identity(4))
+    thicken(flap, 0.012)
+    return [band, flap]
 
 
 def build_details(body):
@@ -260,9 +295,15 @@ def build_details(body):
     parts = [build_ear(-1), build_ear(1)]
     for key, part, side in (("eye.L", PART_EYE_L, -1), ("eye.R", PART_EYE_R, 1)):
         center, _ = FEATURES[key]
-        parts.append(sphere("Eye", part, center, (0.058, 0.045, 0.062), rot=(0, 0, 20 * side)))
+        parts.append(sphere("Eye", part, center, (0.068, 0.05, 0.072), rot=(0, 0, 22 * side)))
     nose, _ = FEATURES["nose"]
-    parts.append(sphere("Nose", PART_NOSE, nose + Vector((0, -0.005, 0.0)), (0.06, 0.035, 0.038), segments=12, rings=8))
+    parts.append(sphere("Nose", PART_NOSE, nose + Vector((0, -0.004, 0.0)), (0.07, 0.04, 0.042), segments=14, rings=8))
+    # linguinha para fora, caindo do lado esquerdo da boca
+    mouth = nose + Vector((0.02, -0.04, -0.11))
+    parts.append(sphere("Tongue", PART_TONGUE, mouth, (0.04, 0.025, 0.055), rot=(18, 0, -8), segments=12, rings=8))
+    # rabinho curto: um toquinho escuro no alto do quadril
+    tail, _ = FEATURES["tail"]
+    parts.append(sphere("Tail", PART_BODY, tail, (0.07, 0.065, 0.07), segments=12, rings=8))
     parts += build_bandana(body)
     return parts
 
@@ -352,7 +393,13 @@ def paint(pos, nrm, part):
         cheek = smoothstep(1.0, 0.5, ellipsoid_dist(pos, (0.17 * side, 0.58, 0.76), (0.09, 0.08, 0.07)))
         col = mix(col, hex_rgb(BELLY), cheek * 0.45 * (muzzle < 0.5))
     # rabinho escuro e almofadas das patas
-    col = mix(col, hex_rgb(MUZZLE), smoothstep(-0.42, -0.5, y) * (z > 0.45) * 0.85)
+    tail = smoothstep(1.3, 1.0, ellipsoid_dist(pos, np.array(FEATURES["tail"][0][:]), (0.075, 0.07, 0.075)))
+    col = mix(col, hex_rgb(MUZZLE) * 1.1, tail * 0.9)
+    # rugas da testa: três arcos finos acima do focinho
+    for k, zz in enumerate((0.985, 1.02, 1.055)):
+        arc = zz - 0.9 * x * x
+        wr = smoothstep(0.009, 0.002, np.abs(z - arc)) * smoothstep(0.11 - 0.015 * k, 0.04, np.abs(x)) * (ny > 0.45) * (y > 0.4)
+        col = mix(col, hex_rgb(WRINKLE), wr * 0.7)
     col = mix(col, hex_rgb(PAD), smoothstep(0.05, 0.02, z) * smoothstep(-0.2, -0.6, nz))
     # dedinhos: linhas escuras na ponta das patas
     toes = (np.abs(np.sin((x - 0.0) * 95.0)) < 0.18) * smoothstep(0.08, 0.05, z) * (ny > 0.3)
@@ -361,11 +408,19 @@ def paint(pos, nrm, part):
 
     # orelhas: escuras por fora, rosa por dentro com borda escura
     ear = (part == PART_EAR_L) | (part == PART_EAR_R)
-    side = np.where(part == PART_EAR_L, -1.0, 1.0)
-    facing = ny * 0.95 + nx * (-0.3 * side)
-    inner = smoothstep(0.2, 0.5, facing)
+    inner = np.zeros(n)
+    for part_id, key in ((PART_EAR_L, "ear_matrix.L"), (PART_EAR_R, "ear_matrix.R")):
+        m_inv = np.array(FEATURES[key].inverted())
+        local = (np.c_[pos, np.ones(n)] @ m_inv.T)[:, :3]
+        lx, ly, lz = local[:, 0], local[:, 1], local[:, 2] - 1.0
+        width = 1.0 - 0.38 * np.maximum(0.0, lz) ** 1.5
+        rim = (lx / (0.72 * width)) ** 2 + ((lz - 0.05) / 0.82) ** 2
+        cup = smoothstep(1.0, 0.75, rim) * smoothstep(-0.05, 0.05, ly + 0.2) * smoothstep(-0.7, -0.5, lz)
+        inner = np.where(part == part_id, cup, inner)
     ear_col = mix(np.tile(hex_rgb(EAR_OUT), (n, 1)), hex_rgb(EAR_IN), inner)
+    ear_col = mix(ear_col, hex_rgb(EAR_IN) * 0.82, inner * smoothstep(0.4, 0.0, np.abs(nrm @ np.array((0, 0, 1.0)))) * 0.3)
     col = np.where(ear[:, None], ear_col, col)
+    col = np.where((part == PART_TONGUE)[:, None], mix(np.tile(hex_rgb(TONGUE), (n, 1)), hex_rgb(TONGUE) * 0.8, smoothstep(0.2, 0.9, np.abs(nx))), col)
 
     # olhos: íris castanha, pupila e brilho
     for part_id, s in ((PART_EYE_L, -1), (PART_EYE_R, 1)):
@@ -630,7 +685,7 @@ def skin(obj, arm, parts):
         weights[mask, names.index(bone)] = 1.0
     only(vpart == PART_EAR_L, "ear.L")
     only(vpart == PART_EAR_R, "ear.R")
-    for p in (PART_EYE_L, PART_EYE_R, PART_NOSE):
+    for p in (PART_EYE_L, PART_EYE_R, PART_NOSE, PART_TONGUE):
         only(vpart == p, "head")
     band = vpart == PART_BANDANA
     weights[band] = 0.0
