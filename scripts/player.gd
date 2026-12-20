@@ -32,6 +32,8 @@ const ROLL_SMOOTH := 8.0 ## suavização da inclinação lateral
 const FALL_DEATH_DEPTH := 2.0 ## metros abaixo da rua para contar a queda
 const EDGE_TOLERANCE := 0.4 ## degrau máximo ao pousar na borda de um buraco
 const SIDE_HIT_MARGIN := 0.5 ## distância lateral que separa raspão de batida de frente
+const JUMP_PITCH_VARIATION := 0.05 ## variação do tom do som de pulo
+const LANE_PITCH_VARIATION := 0.08
 
 var segment: TrackSegment
 var distance_on_segment := 0.0
@@ -165,11 +167,14 @@ func _apply_transform() -> void:
 func _steer(direction: int) -> void:
 	if _can_turn(direction):
 		_turn_queued = true
+		AudioManager.play(&"lane")
 		if distance_on_segment >= segment.length:
 			_turn()
 		return
 	_previous_lane = lane
 	lane = clampi(lane + direction, 0, PatternGenerator.LANES - 1)
+	if lane != _previous_lane:
+		AudioManager.play(&"lane", LANE_PITCH_VARIATION)
 
 
 func _can_turn(direction: int) -> bool:
@@ -202,6 +207,7 @@ func _jump() -> void:
 	mode = Mode.AIR
 	_vertical_speed = JUMP_VELOCITY
 	_play(ANIM_JUMP)
+	AudioManager.play(&"jump", JUMP_PITCH_VARIATION)
 
 
 func _slide() -> void:
@@ -227,6 +233,7 @@ func _start_slide() -> void:
 	mode = Mode.SLIDING
 	_slide_timer = SLIDE_TIME
 	_play(ANIM_SLIDE)
+	AudioManager.play(&"slide")
 	_set_slide_hitbox(true)
 
 

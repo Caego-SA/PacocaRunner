@@ -21,6 +21,7 @@ A Paçoca corre pelo calçadão do rio, com casas enxaimel de um lado e o rio do
 Os modelos são gerados por script no Blender 5.0:
 - `blender -b -P tools/blender/build_pacoca.py` grava `assets/models/pacoca.glb` (malha, esqueleto e animações) e `assets/textures/pacoca_albedo.png` (textura pintada de 1024 px).
 - `blender -b -P tools/blender/build_scenery.py` grava `assets/models/scenery.glb` com as peças do calçadão do rio: cerca, hortênsias, poste com a faixa de Joinville, palmeira, árvore, casas enxaimel, igreja, ponte de treliça e morros.
+- `python tools/audio/build_sounds.py` (Python 3 com numpy e ffmpeg) grava os efeitos em `assets/audio/sfx/` e a música em loop `assets/audio/music/corrida.ogg`, tudo por síntese.
 
 ## Builds
 O GitHub Actions exporta Web, Linux e Windows a cada push na `main` e em tags `v*`.
