@@ -2,7 +2,8 @@ extends Node3D
 ## Paçoca: corre pelo caminho da pista, troca de faixa, pula, desliza,
 ## vira nas curvas fechadas, acompanha as curvas suaves inclinando junto,
 ## sobe e desce rampas e pode cair nos buracos.
-## A hitbox detecta obstáculos e biscoitos.
+## A hitbox detecta obstáculos, biscoitos e o ímã; com o ímã ligado, o
+## campo do ímã puxa os biscoitos próximos.
 
 signal segment_entered(segment: TrackSegment)
 
@@ -51,10 +52,13 @@ var _slide_after_landing := false
 @onready var _animation: AnimationPlayer = $Visual/Model/AnimationPlayer
 @onready var _hitbox: Area3D = $Hitbox
 @onready var _hitbox_shape: CollisionShape3D = $Hitbox/Shape
+@onready var _magnet_field: Area3D = $MagnetField
 
 
 func _ready() -> void:
 	_hitbox.area_entered.connect(_on_area_entered)
+	_magnet_field.area_entered.connect(_on_magnet_field_entered)
+	GameState.magnet_changed.connect(_on_magnet_changed)
 	GameState.state_changed.connect(_on_state_changed)
 	GameState.speed_changed.connect(_on_speed_changed)
 	_set_slide_hitbox(false)
@@ -250,6 +254,18 @@ func _on_area_entered(area: Area3D) -> void:
 			_die("crash")
 	elif area.is_in_group("coins") and area.has_method("collect"):
 		area.collect()
+	elif area.is_in_group("magnets") and area.has_method("collect"):
+		area.collect()
+
+
+func _on_magnet_changed(active: bool) -> void:
+	# pode vir de dentro de um sinal de física, então muda no fim do quadro
+	_magnet_field.set_deferred("monitoring", active)
+
+
+func _on_magnet_field_entered(area: Area3D) -> void:
+	if mode != Mode.DEAD and area.is_in_group("coins") and area.has_method("attract"):
+		area.attract(self)
 
 
 ## Raspão de lado: volta para a faixa anterior e perde um pouco de velocidade.

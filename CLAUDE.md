@@ -20,7 +20,7 @@ Direção de arte aprovada: https://claude.ai/artifact/4L6FhTg8cA9h9nNYxTNEob
 ## Estrutura
 ```
 autoload/        GameState, SaveManager, AudioManager
-scenes/          Game.tscn, Player, TrackSegment (reta/rampa/curva fechada/curva suave/buraco), Obstacle, Coin, Hud
+scenes/          Game.tscn, Player, TrackSegment (reta/rampa/curva fechada/curva suave/buraco), Obstacle, Coin, Magnet, Hud
 scripts/         um .gd por cena
 shaders/         toon.gdshader (cartoon pintado: rampa suave, sombra lilás, padrões procedurais)
 materials/       materiais .tres que usam os shaders

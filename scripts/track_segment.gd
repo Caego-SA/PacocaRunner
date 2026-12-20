@@ -59,6 +59,7 @@ const PROP_SCALE_MAX := 1.2
 
 const OBSTACLE_SCENE := preload("res://scenes/Obstacle.tscn")
 const COIN_SCENE := preload("res://scenes/Coin.tscn")
+const MAGNET_SCENE := preload("res://scenes/Magnet.tscn")
 const MAT_ROAD := preload("res://materials/toon_ground.tres")
 const MAT_CURB := preload("res://materials/toon_curb.tres")
 ## Sem padrão de pedra: usada nas emendas das curvas e no barranco.
@@ -415,6 +416,7 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 	var first := geometry_start + FIRST_ROW_MARGIN
 	var last := length - LAST_ROW_MARGIN
 	var row_count := generator.rows_for_chunk(difficulty)
+	var place_magnet := generator.roll_magnet()
 	for i in row_count:
 		var s := lerpf(first, last, float(i + 1) / float(row_count + 1))
 		var row := generator.make_row(difficulty, not is_curve())
@@ -422,7 +424,11 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 			if row[lane] != PatternGenerator.Obstacle.NONE:
 				_spawn_obstacle(row[lane], lane, s)
 		var coin_lane := generator.free_lane(row)
-		if coin_lane >= 0 and generator.rng.randf() < COIN_LINE_CHANCE:
+		if place_magnet and coin_lane >= 0:
+			# o ímã fica na faixa livre da primeira fileira, no lugar dos biscoitos
+			_spawn_magnet(coin_lane, s)
+			place_magnet = false
+		elif coin_lane >= 0 and generator.rng.randf() < COIN_LINE_CHANCE:
 			_spawn_coin_line(coin_lane, s)
 
 
@@ -439,6 +445,12 @@ func _spawn_coin_line(lane: int, center_s: float) -> void:
 		var coin := COIN_SCENE.instantiate()
 		_items.add_child(coin)
 		coin.transform = _item_transform(start_s + i * COIN_SPACING, lane)
+
+
+func _spawn_magnet(lane: int, s: float) -> void:
+	var magnet := MAGNET_SCENE.instantiate()
+	_items.add_child(magnet)
+	magnet.transform = _item_transform(s, lane)
 
 
 ## Posição e orientação (locais) de um item na faixa, seguindo curva e inclinação.
