@@ -17,6 +17,8 @@ Controles: ← → ou A D trocam de faixa e viram nas curvas, ↑ W ou Espaço p
 
 A Paçoca corre pelo calçadão do rio, com casas enxaimel de um lado e o rio do outro. A pista tem retas, rampas, curvas suaves inclinadas (a Paçoca acompanha sozinha), curvas fechadas de 90° (vire no tempo certo, seguindo a seta na casa do fundo) e buracos com água (pule). Raspar de lado num obstáculo faz a Paçoca tropeçar e perder um pouco de velocidade.
 
+Depois de 800 m, a Paçoca passa por um pórtico de madeira e entra na trilha da cachoeira do Piraí: estrada de terra no meio da mata, com a serra e a cachoeira ao fundo e pedras grandes no lugar dos caixotes. A distância percorrida aparece no canto da tela.
+
 Desafios de ortografia: de vez em quando aparece no alto da tela uma palavra com uma parte faltando (s, ss, ç, z, j, g, r ou rr), e na pista surgem três portões, um por faixa, cada um com uma opção. Só o portão com a grafia certa abre; o errado segura a Paçoca e a corrida acaba mostrando a palavra certa. Cada acerto vale 50 pontos. As palavras ficam em `scripts/word_bank.gd`.
 
 ## Modelos

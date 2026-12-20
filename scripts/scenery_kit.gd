@@ -1,6 +1,6 @@
 class_name SceneryKit
 extends RefCounted
-## Peças do cenário do calçadão do rio, geradas por tools/blender/build_scenery.py.
+## Peças do cenário (calçadão do rio e floresta), geradas por tools/blender/build_scenery.py.
 ## O .glb é aberto uma vez só; as pistas e o fundo pedem as malhas pelo nome.
 
 const SCENE := preload("res://assets/models/scenery.glb")
@@ -18,6 +18,16 @@ const HOUSE_SMALL := &"HouseSmall"
 const CHURCH := &"Church"
 const BRIDGE := &"Bridge"
 const HILLS := &"Hills"
+# Floresta (cenário 2)
+const FOREST_TREE := &"ForestTree"
+const FOREST_TREE_TALL := &"ForestTreeTall"
+const ARAUCARIA := &"Araucaria"
+const FERN := &"Fern"
+const ROCK_SMALL := &"RockSmall"
+const BOULDER := &"Boulder"
+const CLIFF := &"Cliff"
+const FOREST_GATE := &"ForestGate"
+const MOUNTAINS := &"Mountains"
 
 const FENCE_LENGTH := 2.5 ## comprimento de um lance de cerca
 const HOUSE_WIDTH := 8.0

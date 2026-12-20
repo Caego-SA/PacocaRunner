@@ -28,6 +28,7 @@ func _init() -> void:
 	test_challenge_lanes()
 	test_challenge_no_recent_repeat()
 	test_challenge_spacing()
+	test_biome_by_distance()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -249,3 +250,10 @@ func test_challenge_spacing() -> void:
 				count += 1
 		check(first >= Generator.CHALLENGE_FIRST_GAP - 1 and first < 12, "primeiro desafio no trecho %d (semente %d)" % [first, seed_value])
 		check(count > 20, "poucos desafios em 300 trechos: %d" % count)
+
+
+func test_biome_by_distance() -> void:
+	check(Generator.biome_at(0.0) == Generator.Biome.TOWN, "largada deveria ser no calçadão")
+	check(Generator.biome_at(Generator.FOREST_DISTANCE - 1.0) == Generator.Biome.TOWN, "floresta cedo demais")
+	check(Generator.biome_at(Generator.FOREST_DISTANCE) == Generator.Biome.FOREST, "floresta não começou")
+	check(Generator.biome_at(Generator.FOREST_DISTANCE * 3.0) == Generator.Biome.FOREST, "floresta acabou")

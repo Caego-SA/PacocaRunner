@@ -11,7 +11,7 @@ const MAT_CART := preload("res://materials/toon_cart.tres")
 const MAT_VERTEX := preload("res://materials/toon_scenery.tres")
 const MAT_STRIPE := preload("res://materials/toon_stripe.tres")
 
-## Caixote de madeira: desviar.
+## Caixote de madeira (pedra grande, na floresta): desviar.
 const SIZE_BLOCK := Vector3(1.4, 1.6, 1.0)
 ## Cavalete listrado vermelho e branco: pular.
 const SIZE_LOW := Vector3(2.0, 0.5, 0.5)
@@ -58,11 +58,14 @@ var lane := 1
 @onready var _shape: CollisionShape3D = $Shape
 
 
-func setup(new_kind: int, new_lane: int) -> void:
+func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOWN) -> void:
 	kind = new_kind
 	lane = new_lane
 	if kind == PatternGenerator.Obstacle.PIT:
 		_setup_pit()
+		return
+	if kind == PatternGenerator.Obstacle.BLOCK and biome == PatternGenerator.Biome.FOREST:
+		_setup_boulder()
 		return
 	var size := SIZE_BLOCK
 	var bottom := 0.0
@@ -96,6 +99,17 @@ func setup(new_kind: int, new_lane: int) -> void:
 func _physics_process(delta: float) -> void:
 	if GameState.state == GameState.State.RUNNING:
 		position.z += CART_SPEED * delta
+
+
+## Na floresta, o caixote vira uma pedra grande (mesma colisão).
+func _setup_boulder() -> void:
+	_mesh.mesh = SceneryKit.mesh(SceneryKit.BOULDER)
+	_mesh.rotation.y = randf() * TAU
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(SIZE_BLOCK.x * HIT_FORGIVENESS, SIZE_BLOCK.y, SIZE_BLOCK.z * HIT_FORGIVENESS)
+	_shape.shape = shape
+	_shape.position.y = SIZE_BLOCK.y / 2.0
+	set_physics_process(false)
 
 
 func _setup_pit() -> void:

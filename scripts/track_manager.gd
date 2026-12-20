@@ -20,6 +20,9 @@ var _current: TrackSegment
 var _net_turn := 0
 var _height := 0.0
 var _last_kind: int = PatternGenerator.Segment.STRAIGHT
+## Metros de pista já montados desde a largada (decide o cenário do próximo trecho).
+var _track_length := 0.0
+var _last_biome: int = PatternGenerator.Biome.TOWN
 
 
 func _ready() -> void:
@@ -39,10 +42,16 @@ func on_player_segment_entered(segment: TrackSegment) -> void:
 	_trim_behind()
 	_fill_ahead()
 	_announce_challenges()
+	if segment.biome != GameState.biome:
+		GameState.enter_biome(segment.biome)
 
 
 func _fill_ahead() -> void:
 	while _length_ahead() < LOOKAHEAD:
+		if PatternGenerator.biome_at(_track_length) != _last_biome and not PatternGenerator.is_corner(_last_kind):
+			# entrada da floresta: reta vazia com o pórtico da trilha
+			_append(PatternGenerator.Segment.STRAIGHT, true)
+			continue
 		var kind := _generator.next_segment_kind(_last_kind, _net_turn, _height, GameState.difficulty())
 		var has_items := kind == PatternGenerator.Segment.STRAIGHT or PatternGenerator.is_curve(kind)
 		var after_corner := PatternGenerator.is_corner(_last_kind)
@@ -72,6 +81,8 @@ func _append(kind: int, empty: bool, challenge: WordBank.Challenge = null) -> vo
 		previous.next = segment
 		if previous.is_corner():
 			start_offset = TrackSegment.ROAD_WIDTH / 2.0
+	segment.biome = PatternGenerator.biome_at(_track_length)
+	segment.biome_entry = segment.biome != _last_biome
 	# depois de curva fechada, uma reta sem obstáculos para a Paçoca se ajeitar
 	segment.obstacle_free = PatternGenerator.is_corner(_last_kind)
 	segment.neighbors.assign(_segments.slice(maxi(_segments.size() - SCENERY_NEIGHBORS, 0)))
@@ -81,6 +92,8 @@ func _append(kind: int, empty: bool, challenge: WordBank.Challenge = null) -> vo
 	_net_turn += segment.turn
 	_height += segment.rise
 	_last_kind = kind
+	_last_biome = segment.biome
+	_track_length += segment.length - start_offset
 	_segments.append(segment)
 
 

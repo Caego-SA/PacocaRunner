@@ -49,6 +49,25 @@ BRIDGE = "#3C6B5A"
 STONE = "#9C948A"
 HILL = "#3F8A4A"
 HILL_DARK = "#2F7440"
+# Floresta (cenário 2: estrada de terra até a cachoeira do Piraí)
+FOREST_LEAF = "#3A7D3A"
+FOREST_LEAF_DARK = "#2E6A33"
+FOREST_LEAF_LIGHT = "#5A9A44"
+BARK = "#8E6C4C"
+BARK_DARK = "#765838"
+FERN = "#4A9A42"
+FERN_DARK = "#367A36"
+ROCK = "#A8A39B"
+ROCK_DARK = "#8C877F"
+ROCK_LIGHT = "#C4BFB5"
+MOSS = "#5E8A3E"
+MOUNTAIN = "#3F7A4C"
+MOUNTAIN_DARK = "#336A40"
+MOUNTAIN_FAR = "#4F7F66"
+CLIFF = "#8A8076"
+POOL = "#4F9CB8"
+FOAM = "#EAF6FA"
+SIGN_WOOD = "#8A5A32"
 
 
 def rgb(h):
@@ -382,6 +401,189 @@ def hills():
     return b.finish()
 
 
+
+# ---------------------------------------------------------------- floresta
+def forest_tree(name, seed, height, crown):
+    """Árvore da mata atlântica: tronco alto e copa de bolas escuras."""
+    rnd = random.Random(seed)
+    b = Builder(name)
+    b.cylinder((0, 0, 0), 0.38, 0.22, height, BARK_DARK, segments=8)
+    # raízes de apoio na base
+    for k in range(4):
+        a = k * math.pi / 2 + 0.3
+        b.cylinder((math.cos(a) * 0.3, math.sin(a) * 0.3, 0), 0.16, 0.05, 0.8, BARK, segments=5,
+                   rot=(math.degrees(math.sin(a)) * 0.5 - 20 * math.sin(a), 20 * math.cos(a), 0))
+    # galhos e copa
+    for k in range(crown):
+        a = rnd.uniform(0, 2 * math.pi)
+        d = rnd.uniform(0.4, 1.5)
+        z = height + rnd.uniform(-0.9, 0.9)
+        r = rnd.uniform(1.1, 1.7)
+        b.sphere((math.cos(a) * d, math.sin(a) * d, z), (r, r, r * 0.75),
+                 rnd.choice((FOREST_LEAF, FOREST_LEAF_DARK, FOREST_LEAF_LIGHT, FOREST_LEAF)), segments=9, rings=6)
+    return b.finish()
+
+
+def araucaria(seed=21):
+    """Araucária: tronco reto e copa em taça, com tufos nas pontas dos galhos."""
+    rnd = random.Random(seed)
+    b = Builder("Araucaria")
+    height = 8.5
+    b.cylinder((0, 0, 0), 0.3, 0.16, height, BARK, segments=8)
+    for layer, (z, reach) in enumerate(((height - 1.6, 2.6), (height - 0.7, 2.9), (height, 2.2))):
+        for k in range(6):
+            a = k * math.pi / 3 + layer * 0.5 + rnd.uniform(-0.15, 0.15)
+            d = Vector((math.cos(a), math.sin(a), 0))
+            tip = Vector((0, 0, z)) + d * reach + Vector((0, 0, 0.6))
+            b.cylinder((0, 0, z), 0.07, 0.04, reach * 1.05, BARK_DARK, segments=4,
+                       rot=(-math.degrees(math.atan2(d.y, 1)) * 0, 75, math.degrees(a)))
+            b.sphere(tuple(tip), (0.75, 0.75, 0.35), FOREST_LEAF_DARK if k % 2 else FOREST_LEAF, segments=8, rings=4)
+    return b.finish()
+
+
+def fern(seed=31):
+    """Samambaia: folhas compridas e arqueadas saindo do centro."""
+    rnd = random.Random(seed)
+    b = Builder("Fern")
+    for k in range(9):
+        a = k * 2 * math.pi / 9 + rnd.uniform(-0.2, 0.2)
+        length = rnd.uniform(0.8, 1.15)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        side = Vector((-d.y, d.x, 0))
+        steps = 5
+        pts = [d * (length * t / steps) + Vector((0, 0, 0.55 * (t / steps) - 0.6 * (t / steps) ** 2 + 0.05))
+               for t in range(steps + 1)]
+        for i in range(steps):
+            w = 0.16 * math.sin(math.pi * (i + 0.5) / steps) + 0.03
+            vs = [b.bm.verts.new(p) for p in (pts[i] - side * w, pts[i + 1] - side * w * 0.6,
+                                              pts[i + 1] + side * w * 0.6, pts[i] + side * w)]
+            color = FERN if (i + k) % 2 else FERN_DARK
+            b._paint([b.bm.faces.new(vs)], color)
+            bs = [b.bm.verts.new(v.co + Vector((0, 0, -0.02))) for v in vs]
+            b._paint([b.bm.faces.new(list(reversed(bs)))], FERN_DARK)
+    return b.finish()
+
+
+def _rock(b, center, radii, rnd, colors=(ROCK, ROCK_DARK, ROCK_LIGHT), moss=True):
+    """Pedra facetada: esfera de poucos lados com os vértices puxados ao acaso."""
+    res = bmesh.ops.create_icosphere(b.bm, subdivisions=1, radius=1.0)
+    verts = res["verts"]
+    for v in verts:
+        v.co *= rnd.uniform(0.82, 1.12)
+        if v.co.z < -0.2:
+            v.co.z = -0.2
+    m = Matrix.LocRotScale(Vector(center), Euler((0, 0, rnd.uniform(0, 6.28))), Vector(radii))
+    bmesh.ops.transform(b.bm, matrix=m, verts=verts)
+    faces = {f for v in verts for f in v.link_faces}
+    for f in faces:
+        f.smooth = False
+        up = f.normal.z if f.normal.length > 0 else 0
+        c = MOSS if moss and f.calc_center_median().z > center[2] + radii[2] * 0.45 and rnd.random() < 0.7 \
+            else rnd.choice(colors)
+        for loop in f.loops:
+            loop[b.color] = rgb(c)
+
+
+def rock_small(seed=41):
+    rnd = random.Random(seed)
+    b = Builder("RockSmall")
+    _rock(b, (0, 0, 0.2), (0.55, 0.45, 0.38), rnd)
+    _rock(b, (0.5, 0.25, 0.12), (0.28, 0.25, 0.2), rnd)
+    return b.finish()
+
+
+def boulder(seed=51):
+    """Pedra grande da pista (no lugar do caixote): 1,5 m de largura, 1,6 m de altura."""
+    rnd = random.Random(seed)
+    b = Builder("Boulder")
+    _rock(b, (0, 0, 0.78), (0.78, 0.6, 0.85), rnd)
+    _rock(b, (0.45, 0.2, 0.3), (0.38, 0.35, 0.32), rnd)
+    _rock(b, (-0.5, -0.15, 0.25), (0.3, 0.3, 0.26), rnd)
+    return b.finish()
+
+
+def cliff(seed=61):
+    """Paredão de pedra do fundo da curva fechada na floresta (11,5 m de largura)."""
+    rnd = random.Random(seed)
+    b = Builder("Cliff")
+    b.box((0, -0.8, 3.2), (11.0, 1.6, 6.4), ROCK_DARK)
+    for k in range(7):
+        x = -5.2 + k * 1.75 + rnd.uniform(-0.2, 0.2)
+        h = rnd.uniform(5.5, 7.0)
+        _rock(b, (x, rnd.uniform(-0.3, 0.3), h / 2), (1.6, 1.5, h / 2 + 0.3), rnd)
+    for k in range(6):
+        b.sphere((-5 + k * 2.0, rnd.uniform(-0.8, 0.2), rnd.uniform(7.0, 7.8)), (1.6, 1.5, 1.1),
+                 rnd.choice((FOREST_LEAF, FOREST_LEAF_DARK)), segments=8, rings=5)
+    return b.finish()
+
+
+def forest_gate():
+    """Pórtico de madeira na entrada da trilha (a placa é escrita no jogo)."""
+    b = Builder("ForestGate")
+    for x in (-5.4, 5.4):
+        b.cylinder((x, 0, 0), 0.28, 0.24, 5.2, BARK, segments=8)
+    b.box((0, 0, 5.0), (11.6, 0.45, 0.45), BARK_DARK)
+    b.box((0, 0.05, 4.15), (6.4, 0.18, 1.2), SIGN_WOOD)
+    for x in (-2.4, 2.4):
+        b.box((x, 0, 4.6), (0.12, 0.1, 0.5), BARK_DARK)
+    return b.finish()
+
+
+def mountains(seed=71):
+    """Montanhas da serra ao fundo, com o paredão da cachoeira do Piraí no meio.
+    A frente (+Y) fica virada para a pista. A água em si é desenhada no jogo
+    (Backdrop), na frente do paredão (y = 1,5), entre x = -5 e 5 e de z = 4 até 54."""
+    rnd = random.Random(seed)
+    b = Builder("Mountains")
+    # fileira de trás, mais alta e azulada (longe)
+    for k in range(6):
+        x = -110 + k * 44 + rnd.uniform(-10, 10)
+        h = rnd.uniform(70, 95)
+        r = rnd.uniform(45, 60)
+        res = bmesh.ops.create_cone(b.bm, cap_ends=False, segments=12, radius1=r, radius2=r * 0.35, depth=h)
+        b.sphere((x, -40, h), (r * 0.35, r * 0.35, h * 0.18), MOUNTAIN_FAR, segments=12, rings=5)
+        verts = b._add(res["verts"], MOUNTAIN_FAR, Matrix.Translation((x, -40 + rnd.uniform(-8, 8), h / 2)))
+        for f in {f for v in verts for f in v.link_faces}:
+            f.smooth = True
+    # fileira da frente, verde
+    for k in range(7):
+        x = -105 + k * 35 + rnd.uniform(-6, 6)
+        if abs(x) < 25:
+            continue
+        h = rnd.uniform(40, 58)
+        r = rnd.uniform(30, 40)
+        res = bmesh.ops.create_cone(b.bm, cap_ends=False, segments=12, radius1=r, radius2=r * 0.4, depth=h)
+        b.sphere((x, 0, h), (r * 0.4, r * 0.4, h * 0.2), MOUNTAIN if k % 2 else MOUNTAIN_DARK, segments=12, rings=5)
+        verts = b._add(res["verts"], MOUNTAIN if k % 2 else MOUNTAIN_DARK, Matrix.Translation((x, 0, h / 2)))
+        for f in {f for v in verts for f in v.link_faces}:
+            f.smooth = True
+    # morro do meio, atrás do paredão, para o paredão sair da mata
+    res = bmesh.ops.create_cone(b.bm, cap_ends=False, segments=14, radius1=34, radius2=14, depth=72)
+    verts = b._add(res["verts"], MOUNTAIN, Matrix.Translation((0, -48, 36)))
+    for f in {f for v in verts for f in v.link_faces}:
+        f.smooth = True
+    b.sphere((0, -48, 72), (14, 14, 9), MOUNTAIN, segments=12, rings=5)
+    # paredão da cachoeira: rocha com mata em cima e nos lados
+    b.box((0, -4, 28), (18, 10, 56), CLIFF)
+    for k in range(9):
+        _rock(b, (rnd.choice((-1, 1)) * rnd.uniform(6, 9), 1.0 + rnd.uniform(-0.5, 0.5), rnd.uniform(6, 50)),
+              (2.5, 1.6, 4.0), rnd, colors=(CLIFF, ROCK_DARK, ROCK), moss=True)
+    for k in range(22):
+        side = -1 if k % 2 else 1
+        b.sphere((side * rnd.uniform(10, 22), rnd.uniform(-2, 3), rnd.uniform(4, 60)), (5, 3.5, 4.2),
+                 rnd.choice((FOREST_LEAF, FOREST_LEAF_DARK)), segments=8, rings=5)
+    for k in range(7):
+        b.sphere((-12 + k * 4, rnd.uniform(-4, 1), 57 + rnd.uniform(-1, 1)), (4.5, 4, 3),
+                 rnd.choice((FOREST_LEAF, FOREST_LEAF_DARK, FOREST_LEAF_LIGHT)), segments=8, rings=5)
+    # poço embaixo da cachoeira, com pedras em volta
+    res = bmesh.ops.create_circle(b.bm, cap_ends=True, segments=20, radius=11)
+    b._add(res["verts"], POOL, Matrix.Translation((0, 8, 0.5)))
+    for k in range(10):
+        a = k * math.pi / 9
+        _rock(b, (math.cos(a) * 11, 8 + math.sin(a) * 9, 0.8), (1.8, 1.4, 1.3), rnd, moss=False)
+    return b.finish()
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     fence()
@@ -395,6 +597,15 @@ def main():
     church()
     bridge()
     hills()
+    forest_tree("ForestTree", 81, 6.5, 9)
+    forest_tree("ForestTreeTall", 82, 8.0, 11)
+    araucaria()
+    fern()
+    rock_small()
+    boulder()
+    cliff()
+    forest_gate()
+    mountains()
     mat = bpy.data.materials.new("scenery")
     for obj in bpy.data.objects:
         obj.data.materials.append(mat)

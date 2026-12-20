@@ -15,6 +15,10 @@ signal challenge_shown(challenge: WordBank.Challenge)
 ## A Paçoca passou pelos portões: acertou (true) ou errou (false).
 signal challenge_answered(challenge: WordBank.Challenge, correct: bool)
 signal words_changed(words_right: int)
+## Metros corridos (inteiros), a cada metro.
+signal distance_changed(meters: int)
+## A Paçoca entrou em outro cenário (PatternGenerator.Biome).
+signal biome_changed(biome: int)
 
 enum State { MENU, RUNNING, PAUSED, GAME_OVER }
 
@@ -42,6 +46,9 @@ var words_right: int = 0
 ## A corrida que acabou bateu o recorde de palavras certas.
 var words_record: bool = false
 var _bonus_score := 0
+## Cenário onde a Paçoca está (PatternGenerator.Biome).
+var biome: int = PatternGenerator.Biome.TOWN
+var _last_meters := 0
 
 var _autostart := false
 
@@ -51,6 +58,9 @@ func _process(delta: float) -> void:
 		return
 	distance += speed * delta
 	run_time += delta
+	if int(distance) != _last_meters:
+		_last_meters = int(distance)
+		distance_changed.emit(_last_meters)
 	var new_speed := minf(speed + ACCELERATION * delta, MAX_SPEED)
 	if not is_equal_approx(new_speed, speed):
 		speed = new_speed
@@ -80,6 +90,7 @@ func start_run() -> void:
 ## Recarrega a cena e começa a corrida direto, sem passar pelo menu.
 func restart() -> void:
 	_autostart = true
+	biome = PatternGenerator.Biome.TOWN # a cena nova já nasce no calçadão
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -106,6 +117,13 @@ func activate_magnet() -> void:
 	magnet_time_left = MAGNET_DURATION
 	if not was_active:
 		magnet_changed.emit(true)
+
+
+func enter_biome(new_biome: int) -> void:
+	if new_biome == biome:
+		return
+	biome = new_biome
+	biome_changed.emit(biome)
 
 
 func show_challenge(new_challenge: WordBank.Challenge) -> void:
@@ -168,6 +186,11 @@ func _reset() -> void:
 	words_right = 0
 	words_record = false
 	_bonus_score = 0
+	_last_meters = 0
+	distance_changed.emit(0)
+	if biome != PatternGenerator.Biome.TOWN:
+		biome = PatternGenerator.Biome.TOWN
+		biome_changed.emit(biome)
 	_stop_magnet()
 	speed_changed.emit(speed)
 	coins_changed.emit(coins)
