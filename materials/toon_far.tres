@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/toon_far.gdshader" id="1_far"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_far")
+shader_parameter/albedo = Color(1, 1, 1, 1)
+shader_parameter/paint_noise = 0.06
+shader_parameter/rim_amount = 0.15
+shader_parameter/haze_amount = 0.62
+shader_parameter/haze_begin = 60.0
+shader_parameter/haze_end = 420.0

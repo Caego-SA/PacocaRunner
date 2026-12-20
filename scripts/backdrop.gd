@@ -9,6 +9,7 @@ extends Node3D
 
 const MAT_WATER := preload("res://materials/toon_water.tres")
 const WATERFALL_SHADER := preload("res://shaders/waterfall.gdshader")
+const MAT_FAR := preload("res://materials/toon_far.tres") ## toon com névoa própria, mais leve
 const RIVER_LEVEL := -4.5 ## altura da água no mundo, abaixo da pista mais baixa
 const RIVER_SIZE := 900.0
 const HILLS_DISTANCE := 230.0
@@ -50,7 +51,7 @@ func _ready() -> void:
 	for i in 4:
 		var angle := i * PI / 2.0
 		var direction := Vector3(sin(angle), 0.0, -cos(angle))
-		var hills_basis := Basis(Vector3.UP, -angle).scaled(Vector3.ONE * HILLS_SCALE)
+		var hills_basis := Basis(Vector3.UP, PI - angle).scaled(Vector3.ONE * HILLS_SCALE)
 		_add(_town, SceneryKit.HILLS, Transform3D(hills_basis, direction * HILLS_DISTANCE + Vector3(0.0, RIVER_LEVEL, 0.0)))
 	_add(_town, SceneryKit.CHURCH, Transform3D(Basis(Vector3.UP, deg_to_rad(-20.0)).scaled(Vector3.ONE * CHURCH_SCALE), CHURCH_POSITION))
 	_add(_town, SceneryKit.BRIDGE, Transform3D(Basis(Vector3.UP, BRIDGE_YAW), BRIDGE_POSITION))
@@ -78,6 +79,8 @@ func _add(parent: Node3D, prop: StringName, prop_transform: Transform3D) -> Mesh
 	var instance := MeshInstance3D.new()
 	instance.mesh = SceneryKit.mesh(prop)
 	instance.transform = prop_transform
+	if prop == SceneryKit.HILLS or prop == SceneryKit.MOUNTAINS:
+		instance.material_override = MAT_FAR
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
