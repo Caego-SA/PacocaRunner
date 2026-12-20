@@ -10,6 +10,8 @@ signal run_ended(final_score: int, is_record: bool, reason: String)
 signal stumbled
 ## O ímã de petiscos ligou (true) ou acabou (false).
 signal magnet_changed(active: bool)
+## A supervelocidade da cenoura ligou (true) ou acabou (false).
+signal boost_changed(active: bool)
 ## Apareceu um desafio de ortografia (WordBank.Challenge) à frente.
 signal challenge_shown(challenge: WordBank.Challenge)
 ## A Paçoca passou pelos portões: acertou (true) ou errou (false).
@@ -28,6 +30,8 @@ const ACCELERATION := 0.15 ## m/s ganhos por segundo
 const COIN_SCORE := 10 ## pontos por biscoito
 const STUMBLE_SLOWDOWN := 0.85 ## o tropeço tira 15% da velocidade
 const MAGNET_DURATION := 8.0 ## segundos que o ímã de petiscos dura
+const BOOST_DURATION := 5.0 ## segundos de supervelocidade da cenoura
+const BOOST_SPEED_FACTOR := 1.7 ## quanto mais rápido a Paçoca corre com a cenoura
 const CHALLENGE_BONUS := 50 ## pontos por palavra certa
 
 var state: State = State.MENU
@@ -39,6 +43,8 @@ var run_time: float = 0.0
 var last_end_reason: String = ""
 ## Segundos restantes do ímã de petiscos (0 = desligado).
 var magnet_time_left: float = 0.0
+## Segundos restantes da supervelocidade da cenoura (0 = desligada).
+var boost_time_left: float = 0.0
 ## Desafio de ortografia na tela (WordBank.Challenge), ou null.
 var challenge: WordBank.Challenge
 ## Palavras acertadas nesta corrida.
@@ -56,7 +62,7 @@ var _autostart := false
 func _process(delta: float) -> void:
 	if state != State.RUNNING:
 		return
-	distance += speed * delta
+	distance += move_speed() * delta
 	run_time += delta
 	if int(distance) != _last_meters:
 		_last_meters = int(distance)
@@ -70,6 +76,10 @@ func _process(delta: float) -> void:
 		magnet_time_left = maxf(magnet_time_left - delta, 0.0)
 		if magnet_time_left == 0.0:
 			magnet_changed.emit(false)
+	if boost_time_left > 0.0:
+		boost_time_left = maxf(boost_time_left - delta, 0.0)
+		if boost_time_left == 0.0:
+			boost_changed.emit(false)
 
 
 ## Dificuldade de 0 a 1, proporcional à velocidade atual.
@@ -105,6 +115,23 @@ func add_coin() -> void:
 	coins += 1
 	coins_changed.emit(coins)
 	_update_score()
+
+
+## Velocidade com que a Paçoca anda agora (a da corrida, ou mais com a cenoura).
+func move_speed() -> float:
+	return speed * BOOST_SPEED_FACTOR if is_boost_active() else speed
+
+
+func is_boost_active() -> bool:
+	return boost_time_left > 0.0
+
+
+## Pegou a cenoura: supervelocidade por BOOST_DURATION segundos (outra renova o tempo).
+func activate_boost() -> void:
+	var was_active := is_boost_active()
+	boost_time_left = BOOST_DURATION
+	if not was_active:
+		boost_changed.emit(true)
 
 
 func is_magnet_active() -> bool:
@@ -162,6 +189,7 @@ func end_run(reason: String = "crash") -> void:
 		return
 	last_end_reason = reason
 	_stop_magnet()
+	_stop_boost()
 	_set_state(State.GAME_OVER)
 	words_record = SaveManager.submit_words(words_right)
 	var is_record := SaveManager.submit_score(score)
@@ -192,10 +220,17 @@ func _reset() -> void:
 		biome = PatternGenerator.Biome.TOWN
 		biome_changed.emit(biome)
 	_stop_magnet()
+	_stop_boost()
 	speed_changed.emit(speed)
 	coins_changed.emit(coins)
 	score_changed.emit(score)
 	words_changed.emit(words_right)
+
+
+func _stop_boost() -> void:
+	if is_boost_active():
+		boost_time_left = 0.0
+		boost_changed.emit(false)
 
 
 func _stop_magnet() -> void:

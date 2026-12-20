@@ -46,6 +46,9 @@ const MAX_HEIGHT := 9.0 ## altura máxima da pista em relação ao início
 ## lado da direção inicial), então a pista nunca volta e não se cruza.
 const MAX_NET_TURN := 2
 
+## Cenoura (supervelocidade): no máximo uma a cada CARROT_MIN_GAP trechos com itens.
+const CARROT_MIN_GAP := 8
+const CARROT_CHANCE := 0.12
 ## Ímã de petiscos: no máximo um a cada MAGNET_MIN_GAP trechos com itens.
 const MAGNET_MIN_GAP := 6
 const MAGNET_CHANCE := 0.15 ## chance por trecho depois do intervalo mínimo
@@ -58,6 +61,7 @@ const CHALLENGE_CHANCE := 0.5 ## chance por reta depois do intervalo mínimo
 var rng := RandomNumberGenerator.new()
 
 var _chunks_since_magnet := 0
+var _chunks_since_carrot := 0
 var _chunks_since_challenge := CHALLENGE_MIN_GAP - CHALLENGE_FIRST_GAP
 
 
@@ -170,6 +174,16 @@ func roll_challenge(can_place: bool) -> bool:
 		return false
 	if rng.randf() < CHALLENGE_CHANCE:
 		_chunks_since_challenge = 0
+		return true
+	return false
+
+
+func roll_carrot() -> bool:
+	_chunks_since_carrot += 1
+	if _chunks_since_carrot < CARROT_MIN_GAP:
+		return false
+	if rng.randf() < CARROT_CHANCE:
+		_chunks_since_carrot = 0
 		return true
 	return false
 

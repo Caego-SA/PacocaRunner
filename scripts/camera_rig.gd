@@ -14,6 +14,8 @@ const ROLL_FACTOR := 0.6 ## quanto da inclinação da pista a câmera acompanha
 const ROLL_SMOOTH := 5.0
 const BASE_FOV := 66.0
 const MAX_FOV := 74.0
+const BOOST_FOV := 12.0 ## a tela abre com a supervelocidade da cenoura
+const FOV_SMOOTH := 4.0
 const SHAKE_TIME := 0.35
 const SHAKE_STRENGTH := 0.25
 const STUMBLE_SHAKE := 0.12
@@ -48,7 +50,10 @@ func _process(delta: float) -> void:
 	look_at(anchor + facing * Vector3(0.0, LOOK_HEIGHT, -LOOK_AHEAD))
 	_roll = lerpf(_roll, target.rotation.z * ROLL_FACTOR, minf(1.0, ROLL_SMOOTH * delta))
 	rotate_object_local(Vector3.BACK, _roll)
-	fov = lerpf(BASE_FOV, MAX_FOV, GameState.difficulty())
+	var target_fov := lerpf(BASE_FOV, MAX_FOV, GameState.difficulty())
+	if GameState.is_boost_active():
+		target_fov += BOOST_FOV
+	fov = lerpf(fov, target_fov, minf(1.0, FOV_SMOOTH * delta))
 
 	if _shake_left > 0.0:
 		_shake_left -= delta

@@ -36,6 +36,8 @@ const END_REASONS := {
 @onready var _pause_button: Button = %PauseButton
 @onready var _magnet_pill: PanelContainer = %MagnetPill
 @onready var _magnet_bar: ProgressBar = %MagnetBar
+@onready var _boost_pill: PanelContainer = %BoostPill
+@onready var _boost_bar: ProgressBar = %BoostBar
 @onready var _words_label: Label = %WordsLabel
 @onready var _distance_label: Label = %DistanceLabel
 @onready var _challenge_panel: PanelContainer = %ChallengePanel
@@ -53,6 +55,7 @@ func _ready() -> void:
 	GameState.state_changed.connect(_on_state_changed)
 	GameState.run_ended.connect(_on_run_ended)
 	GameState.magnet_changed.connect(_on_magnet_changed)
+	GameState.boost_changed.connect(_on_boost_changed)
 	GameState.challenge_shown.connect(_on_challenge_shown)
 	GameState.challenge_answered.connect(_on_challenge_answered)
 	SaveManager.high_score_changed.connect(_on_high_score_changed)
@@ -72,6 +75,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _magnet_pill.visible:
 		_magnet_bar.value = GameState.magnet_time_left / GameState.MAGNET_DURATION
+	if _boost_pill.visible:
+		_boost_bar.value = GameState.boost_time_left / GameState.BOOST_DURATION
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -92,6 +97,10 @@ func _on_magnet_changed(active: bool) -> void:
 	_magnet_pill.visible = active
 
 
+func _on_boost_changed(active: bool) -> void:
+	_boost_pill.visible = active
+
+
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
 	_show_challenge(HINT_ASK, COLOR_HINT, challenge.display(), COLOR_WORD)
 
@@ -99,13 +108,14 @@ func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
 func _on_challenge_answered(challenge: WordBank.Challenge, correct: bool) -> void:
 	if correct:
 		_show_challenge(HINT_RIGHT % GameState.CHALLENGE_BONUS, COLOR_RIGHT, challenge.full_word(), COLOR_RIGHT)
-		_hide_tween = create_tween()
-		_hide_tween.tween_interval(RIGHT_SHOW_TIME)
-		_hide_tween.tween_property(_challenge_panel, "modulate:a", 0.0, POP_TIME)
-		_hide_tween.tween_callback(_challenge_panel.hide)
 	else:
 		_missed_word = challenge.full_word()
 		_show_challenge(HINT_WRONG, COLOR_WRONG, _missed_word, COLOR_WRONG)
+	# com a cenoura a corrida segue mesmo errando: o quadro some sozinho
+	_hide_tween = create_tween()
+	_hide_tween.tween_interval(RIGHT_SHOW_TIME)
+	_hide_tween.tween_property(_challenge_panel, "modulate:a", 0.0, POP_TIME)
+	_hide_tween.tween_callback(_challenge_panel.hide)
 
 
 ## Mostra o quadro do desafio com um pulinho de entrada.

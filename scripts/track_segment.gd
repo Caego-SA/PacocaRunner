@@ -80,6 +80,7 @@ const CORNER_EXIT_CLEARANCE := 30.0
 const OBSTACLE_SCENE := preload("res://scenes/Obstacle.tscn")
 const COIN_SCENE := preload("res://scenes/Coin.tscn")
 const MAGNET_SCENE := preload("res://scenes/Magnet.tscn")
+const CARROT_SCENE := preload("res://scenes/Carrot.tscn")
 const GATE_SCENE := preload("res://scenes/Gate.tscn")
 ## Onde ficam os portões do desafio de ortografia (o resto da reta fica livre).
 const GATE_DISTANCE := 14.0
@@ -587,11 +588,27 @@ func _random_scale() -> Vector3:
 
 ## Coloca uma peça em pé no caminho (distância s, lateral x), acima do chão.
 func _place(prop: StringName, s: float, x: float, height: float, yaw: float, scale: Vector3 = Vector3.ONE) -> void:
-	var point := path_point_local(s, x) + Vector3(0.0, height, 0.0)
+	var point := _ground_point(s, x) + Vector3(0.0, height, 0.0)
 	if PROP_CLEARANCE.has(prop) and _blocks_road(point, PROP_CLEARANCE[prop] * maxf(scale.x, scale.z)):
 		return
 	var prop_basis := Basis(Vector3.UP, path_yaw(s) + yaw).scaled(scale)
 	_add_prop(prop, Transform3D(prop_basis, point))
+
+
+## Ponto do chão (local) na distância s e lateral x. Na curva inclinada, o
+## gramado largo sai da beirada inclinada e chega na horizontal lá longe
+## (veja _build_swept); as peças acompanham essa rampa, sem flutuar nem afundar.
+func _ground_point(s: float, x: float) -> Vector3:
+	var edge := ROAD_WIDTH / 2.0 + CURB_WIDTH
+	var side := signf(x)
+	var wide := side == TOWN_SIDE or is_forest()
+	if absf(x) <= edge or not wide or is_zero_approx(path_roll(s)):
+		return path_point_local(s, x)
+	var width := _ground_width(side)
+	var t := clampf((absf(x) - edge) / width, 0.0, 1.0)
+	var near := _section_point(s, side * edge, 0.0, false)
+	var far := _section_point(s, side * (edge + width), 0.0, true)
+	return near.lerp(far, t)
 
 
 ## Junta os pontos das ruas que o cenário deste segmento não pode cobrir:
@@ -642,9 +659,12 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 	var last := length - LAST_ROW_MARGIN
 	var row_count := generator.rows_for_chunk(difficulty)
 	var place_magnet := generator.roll_magnet()
+	var place_carrot := generator.roll_carrot()
 	if obstacle_free:
 		var lane := generator.rng.randi_range(0, PatternGenerator.LANES - 1)
-		if place_magnet:
+		if place_carrot:
+			_spawn_item(CARROT_SCENE, lane, (first + last) / 2.0)
+		elif place_magnet:
 			_spawn_magnet(lane, (first + last) / 2.0)
 		else:
 			_spawn_coin_line(lane, (first + last) / 2.0)
@@ -660,6 +680,10 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 			# o ímã fica na faixa livre da primeira fileira, no lugar dos biscoitos
 			_spawn_magnet(coin_lane, s)
 			place_magnet = false
+		elif place_carrot and coin_lane >= 0:
+			# a cenoura fica na faixa livre da fileira seguinte
+			_spawn_item(CARROT_SCENE, coin_lane, s)
+			place_carrot = false
 		elif coin_lane >= 0 and generator.rng.randf() < COIN_LINE_CHANCE:
 			_spawn_coin_line(coin_lane, s)
 
@@ -689,6 +713,12 @@ func _spawn_coin_line(lane: int, center_s: float) -> void:
 		var coin := COIN_SCENE.instantiate()
 		_items.add_child(coin)
 		coin.transform = _item_transform(start_s + i * COIN_SPACING, lane)
+
+
+func _spawn_item(scene: PackedScene, lane: int, s: float) -> void:
+	var item := scene.instantiate()
+	_items.add_child(item)
+	item.transform = _item_transform(s, lane)
 
 
 func _spawn_magnet(lane: int, s: float) -> void:

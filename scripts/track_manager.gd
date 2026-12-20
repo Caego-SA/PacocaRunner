@@ -118,7 +118,7 @@ func _announce_challenges() -> void:
 		var ahead := TrackSegment.GATE_DISTANCE
 		for i in range(maxi(index, 0), target_index):
 			ahead += _segments[i].length
-		if target_index > index and ahead > GameState.speed * CHALLENGE_ANNOUNCE_TIME:
+		if target_index > index and ahead > GameState.move_speed() * CHALLENGE_ANNOUNCE_TIME:
 			return
 		_pending_challenges.pop_front()
 		GameState.show_challenge(target.challenge)

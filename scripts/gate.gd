@@ -48,7 +48,8 @@ func setup(new_challenge: WordBank.Challenge, new_lane: int) -> void:
 
 ## A Paçoca chegou aos portões na faixa `player_lane`. Resolve o desafio
 ## para os três irmãos e diz se ela pode passar.
-func resolve(player_lane: int) -> bool:
+## force_open: com a cenoura, o portão da faixa dela abre mesmo se for o errado.
+func resolve(player_lane: int, force_open: bool = false) -> bool:
 	if _resolved:
 		return true
 	var passed := false
@@ -64,6 +65,8 @@ func resolve(player_lane: int) -> bool:
 			continue
 		if sibling.correct and passed:
 			sibling._open()
+		elif force_open and sibling.lane == player_lane:
+			sibling._open(WRONG_COLOR)
 		elif sibling.correct:
 			sibling._highlight(RIGHT_COLOR)
 		elif sibling.lane == player_lane:
@@ -110,8 +113,8 @@ func _add_box(size: Vector3, center: Vector3, material: Material) -> void:
 
 
 ## Resposta certa: a placa voa para cima girando e libera a passagem.
-func _open() -> void:
-	_label.modulate = RIGHT_COLOR
+func _open(color: Color = RIGHT_COLOR) -> void:
+	_label.modulate = color
 	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tween.tween_property(_board, "position:y", OPEN_RISE, OPEN_TIME)
 	tween.tween_property(_board, "rotation:x", -PI / 2.0, OPEN_TIME)

@@ -14,13 +14,13 @@ Direção de arte aprovada: https://claude.ai/artifact/4L6FhTg8cA9h9nNYxTNEob
 - Um script por cena, na pasta `scripts/` (autoloads em `autoload/`).
 - As partes conversam por **sinais**. Só o `GameState` guarda pontos, velocidade e estado; outros nós leem e reagem aos sinais dele.
 - Nada de `get_node` com caminhos longos entre cenas diferentes. Use `@onready` para filhos diretos e sinais para o resto.
-- A pista é feita de segmentos encadeados no mundo (`TrackSegment`); a Paçoca anda pelo caminho e a pista não se move. Posições no caminho usam `distance_on_segment` e `lateral`; converta sempre com `TrackSegment.path_point()`, `path_basis()` e `ground_world_y()`, que já tratam curva suave e inclinação. Na curva suave e na rampa, rua, calçada e chão são malhas contínuas que seguem o caminho (`_build_swept`), nunca caixas em pedaços (dão degraus).
+- A pista é feita de segmentos encadeados no mundo (`TrackSegment`); a Paçoca anda pelo caminho e a pista não se move. Posições no caminho usam `distance_on_segment` e `lateral`; converta sempre com `TrackSegment.path_point()`, `path_basis()` e `ground_world_y()`, que já tratam curva suave e inclinação. Na curva suave e na rampa, rua, calçada e chão são malhas contínuas que seguem o caminho (`_build_swept`), nunca caixas em pedaços (dão degraus). Peças do cenário fora da rua vão para o chão com `_ground_point()`, que segue o chão largo (nivelado na borda de fora da curva inclinada), não a inclinação da rua.
 - Valores de ajuste (velocidade, larguras de faixa) como `const` ou `@export`, nunca números soltos no meio do código.
 
 ## Estrutura
 ```
 autoload/        GameState, SaveManager, AudioManager
-scenes/          Game.tscn, Player, TrackSegment (reta/rampa/curva fechada/curva suave/buraco), Obstacle, Gate (portão do desafio de ortografia), Coin, Magnet, Hud
+scenes/          Game.tscn, Player, TrackSegment (reta/rampa/curva fechada/curva suave/buraco), Obstacle, Gate (portão do desafio de ortografia), Coin, Magnet, Carrot (turbo), Hud
 scripts/         um .gd por cena
 shaders/         toon.gdshader (cartoon pintado: rampa suave, sombra lilás, padrões procedurais), waterfall.gdshader (água da cachoeira)
 materials/       materiais .tres que usam os shaders
@@ -37,8 +37,9 @@ Siga a direção de arte aprovada (link acima). Em resumo:
 - Tela vertical (720×1280). Câmera baixa e próxima, atrás da Paçoca. Sombra real só perto da câmera; neblina a partir de ~18 m.
 - Modelos low poly em glTF (`.glb`), texturas pintadas à mão em atlas de até 1024 px (Paçoca 1024 px). Sem fotos e sem mapas de normal.
 - Paçoca: fulva `#E3A464`, focinho `#4A3328`, orelhas escuras por fora `#5A3B2C` e rosa por dentro `#F2A9A3`, bandana rosa `#D93F7E`.
+- Árvores e pedras do `build_scenery.py` usam degradê nos vértices (escuro embaixo, claro em cima; musgo no topo das pedras), tufos de folhas com calombos (`_leaf_clump`) e pedras arredondadas (`_rock`).
 - Cenários (`PatternGenerator.Biome`): calçadão do rio na largada e, a partir de `FOREST_DISTANCE` (800 m), estrada de terra na mata até a cachoeira do Piraí (pórtico de madeira na entrada, árvores da mata atlântica, araucárias, samambaias, paredão de pedra no fundo das curvas fechadas, serra com a cachoeira ao fundo). Cada segmento nasce com o seu cenário; o `Backdrop` troca o fundo pelo sinal `biome_changed` do `GameState`.
-- Código dos obstáculos: caixote de madeira (pedra grande, na floresta) = desviar, cavalete listrado vermelho e branco ou buraco de contorno orgânico numa faixa (com montinho de terra e cone laranja atrás, para ser visto de longe) = pular, faixa azul = deslizar. Moedas douradas com pata.
+- Código dos obstáculos: caixote de madeira (pedra grande, na floresta) = desviar, cavalete listrado vermelho e branco ou buraco de contorno orgânico numa faixa (com montinho de terra e cone laranja atrás, para ser visto de longe) = pular, faixa azul = deslizar. Moedas douradas com pata. Cenoura laranja = turbo: por `GameState.BOOST_DURATION` a Paçoca corre mais rápido (`GameState.move_speed()`), atravessa qualquer obstáculo (que voa longe) e passa sozinha por curvas e portões.
 - Desafio de ortografia: palavra com lacuna no alto da tela e três portões de placa clara (rosa, creme, azul) com moldura de madeira, um por faixa; o certo voa para cima e libera, o errado segura a Paçoca. As palavras ficam no `WordBank` (`scripts/word_bank.gd`): toda opção errada precisa formar uma palavra que não existe (nada de caça/casa, preso/preço).
 - Interface: pílulas azul-marinho `#1E3A66` a 75%, botões laranja `#FF9F1C`, fontes Baloo 2 (títulos e números) e Nunito (textos).
 - A Paçoca é gerada por `tools/blender/build_pacoca.py` (Blender 5.0): malha, textura pintada, esqueleto e animações `idle`, `run`, `jump`, `slide`, `crash` (com piscadas, língua e ponta da bandana balançando, e cara de susto na batida). Para mudar o modelo, edite o script e rode de novo; não edite o `.glb` à mão.

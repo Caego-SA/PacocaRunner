@@ -18,6 +18,8 @@ const SFX := {
 	&"challenge": preload("res://assets/audio/sfx/challenge.wav"),
 	&"correct": preload("res://assets/audio/sfx/correct.wav"),
 	&"wrong": preload("res://assets/audio/sfx/wrong.wav"),
+	&"boost": preload("res://assets/audio/sfx/boost.wav"),
+	&"smash": preload("res://assets/audio/sfx/smash.wav"),
 }
 ## Em loop: o .import da música liga a repetição.
 const MUSIC_RUN := preload("res://assets/audio/music/corrida.ogg")
@@ -52,6 +54,7 @@ func _ready() -> void:
 	GameState.coins_changed.connect(_on_coins_changed)
 	GameState.magnet_changed.connect(_on_magnet_changed)
 	GameState.stumbled.connect(play.bind(&"stumble", 0.0))
+	GameState.boost_changed.connect(_on_boost_changed)
 	GameState.challenge_shown.connect(_on_challenge_shown)
 	GameState.challenge_answered.connect(_on_challenge_answered)
 	GameState.run_ended.connect(_on_run_ended)
@@ -130,3 +133,7 @@ func _on_challenge_shown(_challenge: WordBank.Challenge) -> void:
 
 func _on_challenge_answered(_challenge: WordBank.Challenge, correct: bool) -> void:
 	play(&"correct" if correct else &"wrong")
+
+
+func _on_boost_changed(active: bool) -> void:
+	play(&"boost" if active else &"magnet_end")

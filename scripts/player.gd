@@ -98,7 +98,7 @@ func _physics_process(delta: float) -> void:
 	if mode == Mode.DEAD or GameState.state != GameState.State.RUNNING or segment == null:
 		return
 
-	distance_on_segment += GameState.speed * delta
+	distance_on_segment += GameState.move_speed() * delta
 	if not _advance_segment():
 		return
 
@@ -118,7 +118,9 @@ func _physics_process(delta: float) -> void:
 ## Devolve false se a Paçoca bateu na casa do fundo da curva.
 func _advance_segment() -> bool:
 	if segment.is_corner():
-		if _turn_queued and distance_on_segment >= segment.length:
+		# com a cenoura a Paçoca vira sozinha
+		var boosting := GameState.is_boost_active()
+		if (_turn_queued or boosting) and distance_on_segment >= segment.length:
 			_turn()
 		elif distance_on_segment >= segment.wall_distance() - WALL_MARGIN:
 			_die("wall")
@@ -134,6 +136,9 @@ func _advance_segment() -> bool:
 
 func _update_vertical(delta: float) -> void:
 	var ground := segment.ground_world_y(distance_on_segment, lateral)
+	if is_nan(ground) and GameState.is_boost_active():
+		# com a cenoura a Paçoca passa voando por cima do canal
+		ground = segment.global_position.y
 	match mode:
 		Mode.RUNNING, Mode.SLIDING:
 			if is_nan(ground):
@@ -255,7 +260,9 @@ func _set_slide_hitbox(sliding: bool) -> void:
 func _on_area_entered(area: Area3D) -> void:
 	if mode == Mode.DEAD:
 		return
-	if area.is_in_group("obstacles"):
+	if GameState.is_boost_active() and (area.is_in_group("obstacles") or area.is_in_group("gates")):
+		_boost_through(area)
+	elif area.is_in_group("obstacles"):
 		var obstacle_x := PatternGenerator.lane_x(area.lane)
 		if absf(lateral - obstacle_x) > SIDE_HIT_MARGIN and lane != _previous_lane:
 			_stumble()
@@ -271,6 +278,17 @@ func _on_area_entered(area: Area3D) -> void:
 		area.collect()
 	elif area.is_in_group("magnets") and area.has_method("collect"):
 		area.collect()
+	elif area.is_in_group("carrots") and area.has_method("collect"):
+		area.collect()
+
+
+## Com a cenoura nada segura a Paçoca: obstáculos voam longe e o portão
+## da faixa dela abre (a resposta conta do mesmo jeito, certa ou errada).
+func _boost_through(area: Area3D) -> void:
+	if area.is_in_group("gates"):
+		area.resolve(lane, true)
+	elif area.has_method("smash"):
+		area.smash()
 
 
 func _on_magnet_changed(active: bool) -> void:

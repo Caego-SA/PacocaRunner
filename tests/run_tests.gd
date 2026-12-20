@@ -29,6 +29,7 @@ func _init() -> void:
 	test_challenge_no_recent_repeat()
 	test_challenge_spacing()
 	test_biome_by_distance()
+	test_carrot_spacing()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -257,3 +258,17 @@ func test_biome_by_distance() -> void:
 	check(Generator.biome_at(Generator.FOREST_DISTANCE - 1.0) == Generator.Biome.TOWN, "floresta cedo demais")
 	check(Generator.biome_at(Generator.FOREST_DISTANCE) == Generator.Biome.FOREST, "floresta não começou")
 	check(Generator.biome_at(Generator.FOREST_DISTANCE * 3.0) == Generator.Biome.FOREST, "floresta acabou")
+
+
+func test_carrot_spacing() -> void:
+	for seed_value in range(1, 21):
+		var gen := Generator.new(seed_value)
+		var since_last := 0
+		var carrots := 0
+		for i in 500:
+			since_last += 1
+			if gen.roll_carrot():
+				check(since_last >= Generator.CARROT_MIN_GAP, "cenoura com só %d trechos de intervalo" % since_last)
+				since_last = 0
+				carrots += 1
+		check(carrots > 0, "nenhuma cenoura em 500 trechos (semente %d)" % seed_value)

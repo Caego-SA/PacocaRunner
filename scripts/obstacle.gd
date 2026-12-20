@@ -48,11 +48,17 @@ const COLOR_PIT_EDGE := Color("#2A1C15")
 const COLOR_PIT_DIRT := Color("#9C7A58")
 const COLOR_PIT_STONE := Color("#B9A58C")
 
+## Quando a Paçoca passa com a cenoura, o obstáculo voa para o lado e para cima.
+const SMASH_DISTANCE := Vector3(4.0, 3.5, 6.0)
+const SMASH_TIME := 0.6
+const SMASH_PITCH_VARIATION := 0.15
+
 ## Encolhe a colisão na largura e profundidade para a batida parecer justa.
 const HIT_FORGIVENESS := 0.85
 
 var kind: int = PatternGenerator.Obstacle.BLOCK
 var lane := 1
+var _smashed := false
 
 @onready var _mesh: MeshInstance3D = $Mesh
 @onready var _shape: CollisionShape3D = $Shape
@@ -94,6 +100,27 @@ func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOW
 	_shape.position.y = bottom + size.y / 2.0
 
 	set_physics_process(kind == PatternGenerator.Obstacle.CART)
+
+
+## A Paçoca passou com a cenoura: o obstáculo sai voando girando e some.
+## O buraco só fica para trás.
+func smash() -> void:
+	if _smashed:
+		return
+	_smashed = true
+	set_deferred("monitorable", false)
+	set_physics_process(false)
+	if kind == PatternGenerator.Obstacle.PIT:
+		return
+	AudioManager.play(&"smash", SMASH_PITCH_VARIATION)
+	var side := 1.0 if lane >= 1 else -1.0
+	if lane == 1:
+		side = 1.0 if randf() < 0.5 else -1.0
+	var tween := create_tween().set_parallel()
+	tween.tween_property(self, "position", position + basis * Vector3(side * SMASH_DISTANCE.x, SMASH_DISTANCE.y, -SMASH_DISTANCE.z), SMASH_TIME).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(_mesh, "rotation", Vector3(randf_range(-PI, PI), randf_range(-PI, PI), side * TAU), SMASH_TIME)
+	tween.tween_property(self, "scale", Vector3.ONE * 0.2, SMASH_TIME).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(queue_free)
 
 
 func _physics_process(delta: float) -> void:
