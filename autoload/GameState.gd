@@ -10,6 +10,10 @@ signal run_ended(final_score: int, is_record: bool, reason: String)
 signal stumbled
 ## O ímã de petiscos ligou (true) ou acabou (false).
 signal magnet_changed(active: bool)
+## Apareceu um desafio de ortografia (WordBank.Challenge) à frente.
+signal challenge_shown(challenge: WordBank.Challenge)
+## A Paçoca passou pelos portões: acertou (true) ou errou (false).
+signal challenge_answered(challenge: WordBank.Challenge, correct: bool)
 
 enum State { MENU, RUNNING, PAUSED, GAME_OVER }
 
@@ -19,6 +23,7 @@ const ACCELERATION := 0.15 ## m/s ganhos por segundo
 const COIN_SCORE := 10 ## pontos por biscoito
 const STUMBLE_SLOWDOWN := 0.85 ## o tropeço tira 15% da velocidade
 const MAGNET_DURATION := 8.0 ## segundos que o ímã de petiscos dura
+const CHALLENGE_BONUS := 50 ## pontos por palavra certa
 
 var state: State = State.MENU
 var speed: float = START_SPEED
@@ -29,6 +34,11 @@ var run_time: float = 0.0
 var last_end_reason: String = ""
 ## Segundos restantes do ímã de petiscos (0 = desligado).
 var magnet_time_left: float = 0.0
+## Desafio de ortografia na tela (WordBank.Challenge), ou null.
+var challenge: WordBank.Challenge
+## Palavras acertadas nesta corrida.
+var words_right: int = 0
+var _bonus_score := 0
 
 var _autostart := false
 
@@ -95,6 +105,27 @@ func activate_magnet() -> void:
 		magnet_changed.emit(true)
 
 
+func show_challenge(new_challenge: WordBank.Challenge) -> void:
+	if state != State.RUNNING:
+		return
+	challenge = new_challenge
+	challenge_shown.emit(challenge)
+
+
+## A Paçoca passou pelos portões do desafio. Errar não acaba a corrida
+## sozinho: quem chama end_run("wrong") é a Paçoca, ao bater no portão.
+func answer_challenge(answered: WordBank.Challenge, correct: bool) -> void:
+	if state != State.RUNNING:
+		return
+	if correct:
+		words_right += 1
+		_bonus_score += CHALLENGE_BONUS
+		_update_score()
+	challenge_answered.emit(answered, correct)
+	if answered == challenge and correct:
+		challenge = null
+
+
 ## Raspão de lado: a Paçoca perde um pouco de velocidade.
 func stumble() -> void:
 	speed = maxf(START_SPEED, speed * STUMBLE_SLOWDOWN)
@@ -102,7 +133,8 @@ func stumble() -> void:
 	stumbled.emit()
 
 
-## reason: "crash" (bateu), "wall" (não virou), "fall" (caiu no buraco).
+## reason: "crash" (bateu), "wall" (não virou), "fall" (caiu no canal),
+## "pit" (caiu num buraco), "wrong" (portão com a grafia errada).
 func end_run(reason: String = "crash") -> void:
 	if state != State.RUNNING:
 		return
@@ -127,6 +159,9 @@ func _reset() -> void:
 	score = 0
 	run_time = 0.0
 	last_end_reason = ""
+	challenge = null
+	words_right = 0
+	_bonus_score = 0
 	_stop_magnet()
 	speed_changed.emit(speed)
 	coins_changed.emit(coins)
@@ -140,7 +175,7 @@ func _stop_magnet() -> void:
 
 
 func _update_score() -> void:
-	var new_score := int(distance) + coins * COIN_SCORE
+	var new_score := int(distance) + coins * COIN_SCORE + _bonus_score
 	if new_score != score:
 		score = new_score
 		score_changed.emit(score)

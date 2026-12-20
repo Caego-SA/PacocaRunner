@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/gate.gd" id="1_gate"]
+
+[node name="Gate" type="Area3D" groups=["gates"]]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_gate")
+
+[node name="Board" type="Node3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="."]

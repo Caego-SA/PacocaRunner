@@ -3,6 +3,7 @@ extends SceneTree
 ## Rodar: godot --headless -s tests/run_tests.gd
 
 const Generator := preload("res://scripts/pattern_generator.gd")
+const Words := preload("res://scripts/word_bank.gd")
 
 var _failures := 0
 var _checks := 0
@@ -23,6 +24,10 @@ func _init() -> void:
 	test_no_cart_when_disallowed()
 	test_magnet_spacing()
 	test_pits_appear_and_are_jumpable()
+	test_word_bank_entries()
+	test_challenge_lanes()
+	test_challenge_no_recent_repeat()
+	test_challenge_spacing()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -174,3 +179,73 @@ func test_pits_appear_and_are_jumpable() -> void:
 	for i in 500:
 		pits += gen.make_row(0.5).count(Generator.Obstacle.PIT)
 	check(pits > 0, "nenhum buraco em 500 fileiras")
+
+
+func test_word_bank_entries() -> void:
+	var seen: Array[String] = []
+	var answers: Array[String] = []
+	for entry in Words.WORDS:
+		var pattern: String = entry[0]
+		check(entry.size() == 4, "%s deveria ter palavra, resposta e duas erradas" % pattern)
+		check(pattern.count(Words.BLANK) == 1, "%s deveria ter uma lacuna" % pattern)
+		check(pattern not in seen, "%s repetida no banco" % pattern)
+		seen.append(pattern)
+		var options: Array[String] = []
+		for k in range(1, 4):
+			var option: String = entry[k]
+			check(option in Words.ALLOWED, "%s: opção %s fora de s, ss, ç, z, j, g, r, rr" % [pattern, option])
+			check(option not in options, "%s: opção %s repetida" % [pattern, option])
+			options.append(option)
+		if entry[1] not in answers:
+			answers.append(entry[1])
+	for spelling in Words.ALLOWED:
+		check(spelling in answers, "nenhuma palavra com resposta %s" % spelling)
+
+
+func test_challenge_lanes() -> void:
+	var bank := Words.new()
+	bank.rng.seed = 3
+	for index in Words.WORDS.size():
+		var challenge := bank.make_challenge(index)
+		check(challenge.options.size() == 3, "%s deveria ter 3 opções" % challenge.pattern)
+		check(challenge.options[challenge.correct_lane] == challenge.answer, "%s: faixa certa errada" % challenge.pattern)
+		check(Words.BLANK not in challenge.full_word(), "%s: palavra completa com lacuna" % challenge.pattern)
+		check(Words.BLANK_DISPLAY in challenge.display(), "%s: lacuna sumiu na tela" % challenge.pattern)
+	check(bank.make_challenge(Words.WORDS.find(["pa_oca", "ç", "ss", "s"])).full_word() == "PAÇOCA", "PAÇOCA em maiúsculas")
+	var lanes := [0, 0, 0]
+	for i in 300:
+		lanes[bank.pick().correct_lane] += 1
+	for lane in 3:
+		check(lanes[lane] > 50, "resposta certa quase nunca na faixa %d: %s" % [lane, lanes])
+
+
+func test_challenge_no_recent_repeat() -> void:
+	var bank := Words.new()
+	bank.rng.seed = 9
+	var history: Array[String] = []
+	for i in 300:
+		var pattern := bank.pick().pattern
+		var window := history.slice(maxi(history.size() - Words.RECENT_LIMIT, 0))
+		check(pattern not in window, "%s repetiu cedo demais" % pattern)
+		history.append(pattern)
+
+
+func test_challenge_spacing() -> void:
+	for seed_value in range(1, 21):
+		var gen := Generator.new(seed_value)
+		var since_last := 0
+		var first := -1
+		var count := 0
+		for i in 300:
+			since_last += 1
+			var is_straight := i % 3 != 2
+			if gen.roll_challenge(is_straight):
+				check(is_straight, "desafio fora da reta")
+				if first < 0:
+					first = i
+				else:
+					check(since_last >= Generator.CHALLENGE_MIN_GAP, "desafios com só %d trechos de intervalo" % since_last)
+				since_last = 0
+				count += 1
+		check(first >= Generator.CHALLENGE_FIRST_GAP - 1 and first < 12, "primeiro desafio no trecho %d (semente %d)" % [first, seed_value])
+		check(count > 20, "poucos desafios em 300 trechos: %d" % count)

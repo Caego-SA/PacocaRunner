@@ -60,6 +60,9 @@ const PROP_SCALE_MAX := 1.2
 const OBSTACLE_SCENE := preload("res://scenes/Obstacle.tscn")
 const COIN_SCENE := preload("res://scenes/Coin.tscn")
 const MAGNET_SCENE := preload("res://scenes/Magnet.tscn")
+const GATE_SCENE := preload("res://scenes/Gate.tscn")
+## Onde ficam os portões do desafio de ortografia (o resto da reta fica livre).
+const GATE_DISTANCE := 14.0
 const MAT_ROAD := preload("res://materials/toon_ground.tres")
 const MAT_CURB := preload("res://materials/toon_curb.tres")
 ## Sem padrão de pedra: usada nas emendas das curvas e no barranco.
@@ -77,6 +80,8 @@ var kind: int = PatternGenerator.Segment.STRAIGHT
 var length := STRAIGHT_LENGTH
 var rise := 0.0
 var turn := 0 ## -1 esquerda, 1 direita, 0 sem curva
+## Desafio de ortografia deste segmento (null se não tiver).
+var challenge: WordBank.Challenge
 ## Onde a geometria começa (depois de uma curva, o quadrado da curva já cobre o início).
 var geometry_start := 0.0
 var next: TrackSegment = null
@@ -89,8 +94,12 @@ var _rng := RandomNumberGenerator.new()
 @onready var _items: Node3D = $Items
 
 
-func setup(new_kind: int, start_offset: float, generator: PatternGenerator, difficulty: float, empty: bool) -> void:
+## challenge: se vier, a reta recebe os três portões do desafio de ortografia
+## no lugar dos obstáculos.
+func setup(new_kind: int, start_offset: float, generator: PatternGenerator, difficulty: float, empty: bool,
+		new_challenge: WordBank.Challenge = null) -> void:
 	kind = new_kind
+	challenge = new_challenge
 	geometry_start = start_offset
 	turn = PatternGenerator.segment_turn(kind)
 	rise = PatternGenerator.segment_rise(kind)
@@ -104,7 +113,9 @@ func setup(new_kind: int, start_offset: float, generator: PatternGenerator, diff
 		_:
 			length = STRAIGHT_LENGTH
 	_build_geometry()
-	if not empty and (kind == PatternGenerator.Segment.STRAIGHT or is_curve()):
+	if challenge:
+		_build_gates()
+	elif not empty and (kind == PatternGenerator.Segment.STRAIGHT or is_curve()):
 		_build_items(generator, difficulty)
 
 
@@ -430,6 +441,18 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 			place_magnet = false
 		elif coin_lane >= 0 and generator.rng.randf() < COIN_LINE_CHANCE:
 			_spawn_coin_line(coin_lane, s)
+
+
+## Três portões lado a lado, um por faixa, cada um com uma opção.
+func _build_gates() -> void:
+	var row := Node3D.new()
+	row.name = "Gates"
+	_items.add_child(row)
+	for lane in PatternGenerator.LANES:
+		var gate := GATE_SCENE.instantiate()
+		row.add_child(gate)
+		gate.transform = _item_transform(GATE_DISTANCE, lane)
+		gate.setup(challenge, lane)
 
 
 func _spawn_obstacle(obstacle_kind: int, lane: int, s: float) -> void:

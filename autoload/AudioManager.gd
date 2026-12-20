@@ -1,6 +1,6 @@
 extends Node
 ## Toca os efeitos sonoros e a música. Reage aos sinais do GameState
-## (biscoitos, ímã, tropeço, batida, estado); a Paçoca chama play() para
+## (biscoitos, ímã, tropeço, desafio de ortografia, batida, estado); a Paçoca chama play() para
 ## pulo, deslize e troca de faixa. Os sons saem de tools/audio/build_sounds.py.
 
 const SFX_PLAYERS := 8
@@ -15,6 +15,9 @@ const SFX := {
 	&"crash": preload("res://assets/audio/sfx/crash.wav"),
 	&"record": preload("res://assets/audio/sfx/record.wav"),
 	&"tap": preload("res://assets/audio/sfx/tap.wav"),
+	&"challenge": preload("res://assets/audio/sfx/challenge.wav"),
+	&"correct": preload("res://assets/audio/sfx/correct.wav"),
+	&"wrong": preload("res://assets/audio/sfx/wrong.wav"),
 }
 ## Em loop: o .import da música liga a repetição.
 const MUSIC_RUN := preload("res://assets/audio/music/corrida.ogg")
@@ -49,6 +52,8 @@ func _ready() -> void:
 	GameState.coins_changed.connect(_on_coins_changed)
 	GameState.magnet_changed.connect(_on_magnet_changed)
 	GameState.stumbled.connect(play.bind(&"stumble", 0.0))
+	GameState.challenge_shown.connect(_on_challenge_shown)
+	GameState.challenge_answered.connect(_on_challenge_answered)
 	GameState.run_ended.connect(_on_run_ended)
 	GameState.state_changed.connect(_on_state_changed)
 	_on_state_changed(GameState.state)
@@ -117,3 +122,11 @@ func _on_run_ended(_score: int, is_record: bool, _reason: String) -> void:
 	if is_record:
 		await get_tree().create_timer(RECORD_DELAY, true).timeout
 		play(&"record")
+
+
+func _on_challenge_shown(_challenge: WordBank.Challenge) -> void:
+	play(&"challenge")
+
+
+func _on_challenge_answered(_challenge: WordBank.Challenge, correct: bool) -> void:
+	play(&"correct" if correct else &"wrong")
