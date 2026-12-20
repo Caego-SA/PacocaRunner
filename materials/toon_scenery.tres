@@ -5,4 +5,6 @@
 [resource]
 render_priority = 0
 shader = ExtResource("1_toon")
-shader_parameter/albedo = Color(0.961, 0.910, 0.812, 1)
+shader_parameter/albedo = Color(1, 1, 1, 1)
+shader_parameter/paint_noise = 0.06
+shader_parameter/rim_amount = 0.15

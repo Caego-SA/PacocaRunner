@@ -118,7 +118,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 base = albedo.rgb * texture(albedo_texture, UV).rgb;
+	// COLOR vem branco quando a malha não tem cor nos vértices
+	vec3 base = albedo.rgb * texture(albedo_texture, UV).rgb * COLOR.rgb;
 	vec3 p = pattern_world_space ? v_world : v_local;
 
 	if (pattern == 1) {

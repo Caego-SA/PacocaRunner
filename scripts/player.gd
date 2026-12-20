@@ -25,7 +25,7 @@ const ANIM_JUMP := &"jump"
 const ANIM_SLIDE := &"slide"
 const ANIM_CRASH := &"crash"
 const TURN_EARLY := 8.0 ## metros antes do centro da curva em que já dá para virar
-const WALL_MARGIN := 0.6 ## distância do muro em que conta a batida
+const WALL_MARGIN := 0.6 ## distância da casa do fundo em que conta a batida
 const YAW_SMOOTH := 12.0 ## suavização do giro na curva
 const ROLL_SMOOTH := 8.0 ## suavização da inclinação lateral
 const FALL_DEATH_DEPTH := 2.0 ## metros abaixo da rua para contar a queda
@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> void:
 
 
 ## Passa para o próximo segmento quando chega ao fim do atual.
-## Devolve false se a Paçoca bateu no muro da curva.
+## Devolve false se a Paçoca bateu na casa do fundo da curva.
 func _advance_segment() -> bool:
 	if segment.is_corner():
 		if _turn_queued and distance_on_segment >= segment.length:

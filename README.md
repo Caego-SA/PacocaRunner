@@ -6,6 +6,8 @@ Endless runner 3D em estilo cartoon pintado, em tela vertical, estrelado pela Pa
 
 ![A Paçoca parada, correndo, pulando e deslizando](docs/pacoca.png)
 
+![O calçadão do rio: reta, curva suave e curva fechada](docs/cenario.png)
+
 ## Como rodar
 1. Instale o [Godot 4.8](https://godotengine.org/download) (versão padrão, não a .NET).
 2. Clone o repositório e abra `project.godot` no Godot.
@@ -13,10 +15,12 @@ Endless runner 3D em estilo cartoon pintado, em tela vertical, estrelado pela Pa
 
 Controles: ← → ou A D trocam de faixa e viram nas curvas, ↑ W ou Espaço pulam, ↓ S desliza, Esc pausa. No celular (ou arrastando o mouse): deslize para os lados, para cima ou para baixo.
 
-A pista tem retas, rampas, curvas suaves inclinadas (a Paçoca acompanha sozinha), curvas fechadas de 90° (vire no tempo certo, seguindo a seta no muro) e buracos com água (pule). Raspar de lado num obstáculo faz a Paçoca tropeçar e perder um pouco de velocidade.
+A Paçoca corre pelo calçadão do rio, com casas enxaimel de um lado e o rio do outro. A pista tem retas, rampas, curvas suaves inclinadas (a Paçoca acompanha sozinha), curvas fechadas de 90° (vire no tempo certo, seguindo a seta na casa do fundo) e buracos com água (pule). Raspar de lado num obstáculo faz a Paçoca tropeçar e perder um pouco de velocidade.
 
-## Modelo da Paçoca
-O modelo é gerado por script no Blender 5.0: `blender -b -P tools/blender/build_pacoca.py`. Ele grava `assets/models/pacoca.glb` (malha, esqueleto e animações) e `assets/textures/pacoca_albedo.png` (textura pintada de 512 px).
+## Modelos
+Os modelos são gerados por script no Blender 5.0:
+- `blender -b -P tools/blender/build_pacoca.py` grava `assets/models/pacoca.glb` (malha, esqueleto e animações) e `assets/textures/pacoca_albedo.png` (textura pintada de 512 px).
+- `blender -b -P tools/blender/build_scenery.py` grava `assets/models/scenery.glb` com as peças do calçadão do rio: cerca, hortênsias, poste com a faixa de Joinville, palmeira, árvore, casas enxaimel, igreja, ponte de treliça e morros.
 
 ## Builds
 O GitHub Actions exporta Web, Linux e Windows a cada push na `main` e em tags `v*`.
