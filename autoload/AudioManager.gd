@@ -1,11 +1,41 @@
 extends Node
-## Toca efeitos sonoros e música. Na Fase 0 é só a estrutura;
-## os sons entram nas Fases 3 e 4.
+## Toca os efeitos sonoros e a música. Reage aos sinais do GameState
+## (biscoitos, ímã, tropeço, batida, estado); a Paçoca chama play() para
+## pulo, deslize e troca de faixa. Os sons saem de tools/audio/build_sounds.py.
 
 const SFX_PLAYERS := 8
+const SFX := {
+	&"coin": preload("res://assets/audio/sfx/coin.wav"),
+	&"jump": preload("res://assets/audio/sfx/jump.wav"),
+	&"slide": preload("res://assets/audio/sfx/slide.wav"),
+	&"lane": preload("res://assets/audio/sfx/lane.wav"),
+	&"magnet": preload("res://assets/audio/sfx/magnet.wav"),
+	&"magnet_end": preload("res://assets/audio/sfx/magnet_end.wav"),
+	&"stumble": preload("res://assets/audio/sfx/stumble.wav"),
+	&"crash": preload("res://assets/audio/sfx/crash.wav"),
+	&"record": preload("res://assets/audio/sfx/record.wav"),
+	&"tap": preload("res://assets/audio/sfx/tap.wav"),
+}
+## Em loop: o .import da música liga a repetição.
+const MUSIC_RUN := preload("res://assets/audio/music/corrida.ogg")
+## Volume da música fora da corrida (menu, pausa, fim), em dB a menos.
+const MUSIC_QUIET_DB := -8.0
+const MUSIC_FADE_TIME := 0.6 ## segundos para a música subir ou descer
+## Biscoitos seguidos sobem o tom, como uma escadinha.
+const COIN_STREAK_WINDOW := 0.45 ## segundos entre biscoitos para contar como sequência
+const COIN_STREAK_STEP := 0.04 ## tom a mais por biscoito da sequência
+const COIN_STREAK_MAX := 0.4
+const RECORD_DELAY := 0.7 ## segundos entre a batida e a fanfarra de recorde
 
+## Sem placa de som (testes, CI) o Godot usa um driver vazio que nunca
+## termina as reproduções, e elas ficam presas na memória ao sair. Ali não toca nada.
+var _silent := AudioServer.get_driver_name() == "Dummy"
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _music: AudioStreamPlayer
+var _music_tween: Tween
+var _last_coins := 0
+var _coin_streak := 0
+var _last_coin_time := -10.0
 
 
 func _ready() -> void:
@@ -16,23 +46,74 @@ func _ready() -> void:
 		_sfx_pool.append(player)
 	_music = AudioStreamPlayer.new()
 	add_child(_music)
+	GameState.coins_changed.connect(_on_coins_changed)
+	GameState.magnet_changed.connect(_on_magnet_changed)
+	GameState.stumbled.connect(play.bind(&"stumble", 0.0))
+	GameState.run_ended.connect(_on_run_ended)
+	GameState.state_changed.connect(_on_state_changed)
+	_on_state_changed(GameState.state)
 
 
-func play_sfx(stream: AudioStream, pitch_variation: float = 0.0) -> void:
-	if stream == null:
+## Toca um efeito pelo nome (veja SFX), com uma variação aleatória de tom.
+func play(sound: StringName, pitch_variation: float = 0.0, pitch: float = 1.0) -> void:
+	play_sfx(SFX.get(sound), pitch_variation, pitch)
+
+
+func play_sfx(stream: AudioStream, pitch_variation: float = 0.0, pitch: float = 1.0) -> void:
+	if stream == null or _silent:
 		return
 	for player in _sfx_pool:
 		if not player.playing:
 			player.stream = stream
-			player.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
+			player.pitch_scale = pitch + randf_range(-pitch_variation, pitch_variation)
 			player.volume_db = linear_to_db(SaveManager.sfx_volume)
 			player.play()
 			return
 
 
 func play_music(stream: AudioStream) -> void:
-	if stream == null or _music.stream == stream:
+	if stream == null or _silent or _music.stream == stream:
 		return
 	_music.stream = stream
-	_music.volume_db = linear_to_db(SaveManager.music_volume)
+	_music.volume_db = _music_db(false)
 	_music.play()
+
+
+func _music_db(quiet: bool) -> float:
+	return linear_to_db(SaveManager.music_volume) + (MUSIC_QUIET_DB if quiet else 0.0)
+
+
+func _fade_music(quiet: bool) -> void:
+	if _music_tween:
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", _music_db(quiet), MUSIC_FADE_TIME)
+
+
+func _on_state_changed(state: GameState.State) -> void:
+	if not _music.playing:
+		play_music(MUSIC_RUN)
+	_fade_music(state != GameState.State.RUNNING)
+
+
+func _on_coins_changed(coins: int) -> void:
+	if coins > _last_coins:
+		var now := Time.get_ticks_msec() / 1000.0
+		_coin_streak = _coin_streak + 1 if now - _last_coin_time < COIN_STREAK_WINDOW else 0
+		_last_coin_time = now
+		play(&"coin", 0.0, 1.0 + minf(_coin_streak * COIN_STREAK_STEP, COIN_STREAK_MAX))
+	_last_coins = coins
+
+
+func _on_magnet_changed(active: bool) -> void:
+	if active:
+		play(&"magnet")
+	elif GameState.state == GameState.State.RUNNING:
+		play(&"magnet_end")
+
+
+func _on_run_ended(_score: int, is_record: bool, _reason: String) -> void:
+	play(&"crash")
+	if is_record:
+		await get_tree().create_timer(RECORD_DELAY, true).timeout
+		play(&"record")

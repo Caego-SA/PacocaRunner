@@ -30,6 +30,7 @@ func _ready() -> void:
 	GameState.magnet_changed.connect(_on_magnet_changed)
 	SaveManager.high_score_changed.connect(_on_high_score_changed)
 	_pause_button.pressed.connect(GameState.toggle_pause)
+	_pause_button.pressed.connect(AudioManager.play.bind(&"tap", 0.0, 1.0))
 	_on_score_changed(GameState.score)
 	_on_coins_changed(GameState.coins)
 	_on_high_score_changed(SaveManager.high_score)
