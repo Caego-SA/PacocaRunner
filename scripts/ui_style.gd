@@ -6,7 +6,7 @@ extends RefCounted
 const FONT_TITLE := preload("res://assets/fonts/baloo2_extrabold.tres")
 const FONT_BODY := preload("res://assets/fonts/nunito_bold.tres")
 const NAVY := Color(0.118, 0.227, 0.4, 0.75)
-const NAVY_SOLID := Color(0.118, 0.227, 0.4, 0.94)
+const NAVY_SOLID := Color(0.118, 0.227, 0.4, 0.98)
 const CARD := Color(1, 1, 1, 0.1)
 const ORANGE := Color(1, 0.624, 0.11)
 const ORANGE_DARK := Color(0.8, 0.42, 0.05)
@@ -71,7 +71,7 @@ static func overlay(parent: Control) -> VBoxContainer:
 	parent.set_anchors_preset(Control.PRESET_FULL_RECT)
 	parent.mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.1, 0.2, 0.55)
+	dim.color = Color(0.05, 0.1, 0.2, 0.7)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(dim)
 	var panel := PanelContainer.new()
@@ -120,4 +120,39 @@ static func slider() -> HSlider:
 	node.add_theme_stylebox_override("slider", track)
 	node.add_theme_stylebox_override("grabber_area", filled)
 	node.add_theme_stylebox_override("grabber_area_highlight", filled)
+	return node
+
+
+## Barra de progresso arredondada (0 a 1), com a cor do preenchimento.
+static func progress(fraction: float, fill: Color = ORANGE, height: float = 14.0) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 1.0
+	bar.value = clampf(fraction, 0.0, 1.0)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0.0, height)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", box(Color(1, 1, 1, 0.16), int(height / 2.0), 0.0))
+	bar.add_theme_stylebox_override("fill", box(fill, int(height / 2.0), 0.0))
+	return bar
+
+
+## Etiqueta em pílula (fundo colorido, texto pequeno em negrito).
+static func pill(text: String, size: int, color: Color, text_color: Color = TEXT) -> PanelContainer:
+	var node := PanelContainer.new()
+	var style := box(color, 40, 4.0)
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	node.add_theme_stylebox_override("panel", style)
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_child(label(text, size, true, text_color))
+	return node
+
+
+## Botão de aba: laranja quando escolhida, translúcido quando não.
+static func tab(text: String, selected: bool) -> Button:
+	var node := button(text, 26) if selected else button(text, 26, Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.06))
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return node

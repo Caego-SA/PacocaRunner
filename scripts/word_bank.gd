@@ -160,3 +160,11 @@ static func album_rule_of(word: String) -> String:
 		if String(entry[0]).replace(BLANK, entry[1]).to_upper() == word:
 			return entry[1]
 	return ""
+
+
+## Posição (a partir de 0) da lacuna dentro da palavra completa, ou -1 se não estiver no banco.
+static func album_gap(word: String) -> int:
+	for entry in WORDS:
+		if String(entry[0]).replace(BLANK, entry[1]).to_upper() == word:
+			return String(entry[0]).find(BLANK)
+	return -1

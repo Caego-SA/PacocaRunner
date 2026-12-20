@@ -337,4 +337,7 @@ func test_album_pages() -> void:
 		for word in words:
 			check(WordBank.album_rule_of(word) == rule, "palavra %s fora da página %s" % [word, rule])
 			check(word == word.to_upper() and not WordBank.BLANK in word, "palavra do álbum mal formada: %s" % word)
+			var gap := WordBank.album_gap(word)
+			check(gap >= 0 and word.substr(gap, rule.length()) == rule.to_upper(), "lacuna fora do lugar em %s" % word)
+	check(WordBank.album_gap("NADA DISSO") == -1, "lacuna de palavra fora do banco")
 	check(total == WordBank.WORDS.size(), "álbum tem %d palavras, banco tem %d" % [total, WordBank.WORDS.size()])
