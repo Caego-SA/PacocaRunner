@@ -23,6 +23,10 @@ Cenoura: de vez em quando aparece uma cenoura numa faixa. Pegando, a Paçoca gan
 
 Desafios de ortografia: de vez em quando aparece no alto da tela uma palavra com uma parte faltando (s, ss, ç, z, j, g, r ou rr), e na pista surgem três portões, um por faixa, cada um com uma opção. Só o portão com a grafia certa abre; o errado segura a Paçoca e a corrida acaba mostrando a palavra certa. Cada acerto vale 50 pontos. As palavras ficam em `scripts/word_bank.gd`.
 
+Loja e álbum: os biscoitos de cada corrida ficam guardados. Na Loja dá para comprar melhorias (ímã e cenoura duram mais, biscoito vale mais pontos), itens (patinete que aguenta uma batida, largada turbo) e adereços para a Paçoca (óculos escuros, laço, chapéu de festa, chapéu de palha, coroa de flores). Cada palavra acertada vai para o Álbum, separada por grafia; completar uma página dá 200 biscoitos. Com a dica falada ligada (no Álbum), a voz do aparelho lê a palavra do desafio.
+
+Trechos especiais: de vez em quando a rua desce para um canal e a Paçoca segue de barquinho, desviando de caixotes boiando; na floresta, ela atravessa um vale de tirolesa, desviando de colmeias. Nesses trechos só dá para trocar de faixa.
+
 ## Modelos
 Os modelos são gerados por script no Blender 5.0:
 - `blender -b -P tools/blender/build_pacoca.py` grava `assets/models/pacoca.glb` (malha, esqueleto e animações) e `assets/textures/pacoca_albedo.png` (textura pintada de 1024 px).

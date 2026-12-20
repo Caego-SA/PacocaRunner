@@ -53,6 +53,16 @@ const SMASH_DISTANCE := Vector3(4.0, 3.5, 6.0)
 const SMASH_TIME := 0.6
 const SMASH_PITCH_VARIATION := 0.15
 
+## Trecho especial: o caixote boia no canal (afundado um pouco na água) e,
+## na tirolesa, vira uma colmeia pendurada num galho por uma corda.
+const FLOAT_SINK := 0.45
+const BEEHIVE_BOTTOM := 0.25
+const BEEHIVE_SIZE := Vector3(1.0, 1.2, 0.9)
+const BEEHIVE_ROPE_TOP := 8.0 ## a corda sobe até sumir de vista (o galho fica lá em cima)
+const COLOR_HIVE := Color("#F2B33D")
+const COLOR_HIVE_DARK := Color("#C98A22")
+const COLOR_ROPE := Color("#8A6A45")
+
 ## Encolhe a colisão na largura e profundidade para a batida parecer justa.
 const HIT_FORGIVENESS := 0.85
 
@@ -64,9 +74,12 @@ var _smashed := false
 @onready var _shape: CollisionShape3D = $Shape
 
 
-func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOWN) -> void:
+func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOWN, ride: StringName = &"") -> void:
 	kind = new_kind
 	lane = new_lane
+	if ride == &"zipline":
+		_setup_beehive()
+		return
 	if kind == PatternGenerator.Obstacle.PIT:
 		_setup_pit()
 		return
@@ -100,6 +113,8 @@ func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOW
 	_shape.position.y = bottom + size.y / 2.0
 
 	set_physics_process(kind == PatternGenerator.Obstacle.CART)
+	if ride == &"boat":
+		_mesh.position.y -= FLOAT_SINK
 
 
 ## A Paçoca passou com a cenoura: o obstáculo sai voando girando e some.
@@ -126,6 +141,25 @@ func smash() -> void:
 func _physics_process(delta: float) -> void:
 	if GameState.state == GameState.State.RUNNING:
 		position.z += CART_SPEED * delta
+
+
+## Colmeia pendurada sobre o vale da tirolesa: desviar trocando de faixa.
+func _setup_beehive() -> void:
+	_mesh.mesh = null
+	var center := BEEHIVE_BOTTOM + BEEHIVE_SIZE.y / 2.0
+	# três gomos empilhados, do mais largo embaixo ao mais estreito em cima
+	var rings := [[0.5, -0.32, COLOR_HIVE], [0.44, 0.02, COLOR_HIVE_DARK], [0.32, 0.32, COLOR_HIVE]]
+	for ring in rings:
+		var radius: float = ring[0]
+		AccessoryKit.add_mesh(_mesh, AccessoryKit.sphere(radius), ring[2], Vector3(0.0, center + ring[1], 0.0), Vector3.ZERO, Vector3(1.0, 0.75, 1.0))
+	AccessoryKit.add_mesh(_mesh, AccessoryKit.sphere(0.12), Color("#3A2A1A"), Vector3(0.0, center - 0.2, -0.42), Vector3.ZERO, Vector3(1.0, 1.0, 0.4))
+	var rope_bottom := center + 0.5
+	AccessoryKit.add_mesh(_mesh, AccessoryKit.cylinder(0.025, 0.025, BEEHIVE_ROPE_TOP - rope_bottom, 6), COLOR_ROPE, Vector3(0.0, (rope_bottom + BEEHIVE_ROPE_TOP) / 2.0, 0.0))
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(BEEHIVE_SIZE.x * HIT_FORGIVENESS, BEEHIVE_SIZE.y, BEEHIVE_SIZE.z * HIT_FORGIVENESS)
+	_shape.shape = shape
+	_shape.position.y = center
+	set_physics_process(false)
 
 
 ## Na floresta, o caixote vira uma pedra grande (mesma colisão).

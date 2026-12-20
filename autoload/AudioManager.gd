@@ -30,6 +30,13 @@ const MUSIC_FADE_TIME := 0.6 ## segundos para a música subir ou descer
 const COIN_STREAK_WINDOW := 0.45 ## segundos entre biscoitos para contar como sequência
 const COIN_STREAK_STEP := 0.04 ## tom a mais por biscoito da sequência
 const COIN_STREAK_MAX := 0.4
+## Dica falada: a voz do sistema lê a palavra do desafio (Windows, Android,
+## navegador; no Linux precisa do speech-dispatcher). Sem voz em português, fica quieto.
+const VOICE_LANGUAGE := "pt"
+const VOICE_DELAY := 0.5 ## segundos depois do toque do desafio
+const VOICE_VOLUME := 100
+const VOICE_PITCH := 1.1
+const VOICE_RATE := 0.85
 const RECORD_DELAY := 0.7 ## segundos entre a batida e a fanfarra de recorde
 
 ## Sem placa de som (testes, CI) o Godot usa um driver vazio que nunca
@@ -127,8 +134,26 @@ func _on_run_ended(_score: int, is_record: bool, _reason: String) -> void:
 		play(&"record")
 
 
-func _on_challenge_shown(_challenge: WordBank.Challenge) -> void:
+func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
 	play(&"challenge")
+	if SaveManager.voice_hint:
+		get_tree().create_timer(VOICE_DELAY).timeout.connect(speak.bind(challenge.full_word().to_lower()))
+
+
+## Lê um texto com a voz do sistema em português, se o aparelho tiver uma.
+func speak(text: String) -> void:
+	var voice := _voice()
+	if voice.is_empty():
+		return
+	DisplayServer.tts_stop()
+	DisplayServer.tts_speak(text, voice, int(VOICE_VOLUME * SaveManager.sfx_volume), VOICE_PITCH, VOICE_RATE)
+
+
+func _voice() -> String:
+	if not ProjectSettings.get_setting("audio/general/text_to_speech", false):
+		return ""
+	var voices := DisplayServer.tts_get_voices_for_language(VOICE_LANGUAGE)
+	return voices[0] if not voices.is_empty() else ""
 
 
 func _on_challenge_answered(_challenge: WordBank.Challenge, correct: bool) -> void:

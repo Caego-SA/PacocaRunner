@@ -18,7 +18,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("jump"):
+	if not event.is_action_pressed("jump") or GameState.menu_overlay:
 		return
 	match GameState.state:
 		GameState.State.MENU:

@@ -8,7 +8,8 @@ extends RefCounted
 
 ## PIT: buraco no chão de uma faixa só (pular por cima).
 enum Obstacle { NONE, LOW, HIGH, BLOCK, CART, PIT }
-enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP, CURVE_LEFT, CURVE_RIGHT }
+## SPECIAL: trecho especial (barquinho no canal do calçadão, tirolesa na floresta).
+enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP, CURVE_LEFT, CURVE_RIGHT, SPECIAL }
 
 const LANES := 3
 ## Cenários: o calçadão do rio no começo e, depois de FOREST_DISTANCE metros,
@@ -58,10 +59,17 @@ const CHALLENGE_FIRST_GAP := 2
 const CHALLENGE_MIN_GAP := 5
 const CHALLENGE_CHANCE := 0.5 ## chance por reta depois do intervalo mínimo
 
+## Trecho especial: só depois de SPECIAL_FIRST_DISTANCE metros, depois de uma
+## reta, e no máximo um a cada SPECIAL_MIN_GAP trechos.
+const SPECIAL_FIRST_DISTANCE := 250.0
+const SPECIAL_MIN_GAP := 12
+const SPECIAL_CHANCE := 0.3
+
 var rng := RandomNumberGenerator.new()
 
 var _chunks_since_magnet := 0
 var _chunks_since_carrot := 0
+var _chunks_since_special := 0
 var _chunks_since_challenge := CHALLENGE_MIN_GAP - CHALLENGE_FIRST_GAP
 
 
@@ -176,6 +184,34 @@ func roll_challenge(can_place: bool) -> bool:
 		_chunks_since_challenge = 0
 		return true
 	return false
+
+
+## Conta um trecho e diz se o próximo vira trecho especial.
+## distance: metros de pista já montados; same_biome: o trecho todo cabe num cenário só.
+func roll_special(previous: int, distance: float, same_biome: bool = true) -> bool:
+	_chunks_since_special += 1
+	if previous != Segment.STRAIGHT or distance < SPECIAL_FIRST_DISTANCE or not same_biome:
+		return false
+	if _chunks_since_special < SPECIAL_MIN_GAP:
+		return false
+	if rng.randf() < SPECIAL_CHANCE:
+		_chunks_since_special = 0
+		return true
+	return false
+
+
+## Fileira de um trecho especial: só caixotes (ou colmeias) para desviar,
+## nunca nas três faixas, porque lá não dá para pular nem deslizar.
+func make_special_row(difficulty: float) -> Array[int]:
+	var row: Array[int] = []
+	row.resize(LANES)
+	row.fill(Obstacle.NONE)
+	var count := 2 if rng.randf() < clampf(difficulty, 0.0, 1.0) * TWO_OBSTACLES_CHANCE else 1
+	var lanes: Array[int] = [0, 1, 2]
+	_shuffle(lanes)
+	for i in count:
+		row[lanes[i]] = Obstacle.BLOCK
+	return row
 
 
 func roll_carrot() -> bool:

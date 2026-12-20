@@ -21,6 +21,8 @@ signal words_changed(words_right: int)
 signal distance_changed(meters: int)
 ## A Paçoca entrou em outro cenário (PatternGenerator.Biome).
 signal biome_changed(biome: int)
+## O patinete aguentou uma batida no lugar da Paçoca.
+signal shield_used
 
 enum State { MENU, RUNNING, PAUSED, GAME_OVER }
 
@@ -29,8 +31,8 @@ const MAX_SPEED := 25.0 ## teto de velocidade
 const ACCELERATION := 0.15 ## m/s ganhos por segundo
 const COIN_SCORE := 10 ## pontos por biscoito
 const STUMBLE_SLOWDOWN := 0.85 ## o tropeço tira 15% da velocidade
-const MAGNET_DURATION := 8.0 ## segundos que o ímã de petiscos dura
-const BOOST_DURATION := 5.0 ## segundos de supervelocidade da cenoura
+const MAGNET_DURATION := 8.0 ## segundos que o ímã de petiscos dura (sem melhoria)
+const BOOST_DURATION := 5.0 ## segundos de supervelocidade da cenoura (sem melhoria)
 const BOOST_SPEED_FACTOR := 2.0 ## quanto mais rápido a Paçoca corre com a cenoura
 const CHALLENGE_BONUS := 50 ## pontos por palavra certa
 
@@ -57,6 +59,8 @@ var biome: int = PatternGenerator.Biome.TOWN
 var _last_meters := 0
 
 var _autostart := false
+## Loja ou álbum aberto por cima do menu: Espaço e toques não começam a corrida.
+var menu_overlay := false
 
 
 func _process(delta: float) -> void:
@@ -94,7 +98,10 @@ func go_to_menu() -> void:
 
 func start_run() -> void:
 	_reset()
+	menu_overlay = false
 	_set_state(State.RUNNING)
+	if SaveManager.use_item(ShopCatalog.TURBO_START_ITEM):
+		activate_boost()
 
 
 ## Recarrega a cena e começa a corrida direto, sem passar pelo menu.
@@ -117,6 +124,31 @@ func add_coin() -> void:
 	_update_score()
 
 
+func set_menu_overlay(open: bool) -> void:
+	menu_overlay = open
+
+
+## Duração do ímã e da cenoura, com as melhorias compradas na loja.
+func magnet_duration() -> float:
+	return ShopCatalog.magnet_duration(MAGNET_DURATION, SaveManager.upgrade_level(ShopCatalog.MAGNET_UPGRADE))
+
+
+func boost_duration() -> float:
+	return ShopCatalog.carrot_duration(BOOST_DURATION, SaveManager.upgrade_level(ShopCatalog.CARROT_UPGRADE))
+
+
+func coin_score() -> int:
+	return ShopCatalog.coin_score(COIN_SCORE, SaveManager.upgrade_level(ShopCatalog.COIN_UPGRADE))
+
+
+## A Paçoca ia bater: se tiver um patinete, ele quebra no lugar dela.
+func try_shield() -> bool:
+	if state != State.RUNNING or not SaveManager.use_item(ShopCatalog.SHIELD_ITEM):
+		return false
+	shield_used.emit()
+	return true
+
+
 ## Velocidade com que a Paçoca anda agora (a da corrida, ou mais com a cenoura).
 func move_speed() -> float:
 	return speed * BOOST_SPEED_FACTOR if is_boost_active() else speed
@@ -126,10 +158,10 @@ func is_boost_active() -> bool:
 	return boost_time_left > 0.0
 
 
-## Pegou a cenoura: supervelocidade por BOOST_DURATION segundos (outra renova o tempo).
+## Pegou a cenoura: supervelocidade por boost_duration() segundos (outra renova o tempo).
 func activate_boost() -> void:
 	var was_active := is_boost_active()
-	boost_time_left = BOOST_DURATION
+	boost_time_left = boost_duration()
 	if not was_active:
 		boost_changed.emit(true)
 
@@ -138,10 +170,10 @@ func is_magnet_active() -> bool:
 	return magnet_time_left > 0.0
 
 
-## Pegou o ímã de petiscos: liga por MAGNET_DURATION segundos (outro ímã renova o tempo).
+## Pegou o ímã de petiscos: liga por magnet_duration() segundos (outro ímã renova o tempo).
 func activate_magnet() -> void:
 	var was_active := is_magnet_active()
-	magnet_time_left = MAGNET_DURATION
+	magnet_time_left = magnet_duration()
 	if not was_active:
 		magnet_changed.emit(true)
 
@@ -167,6 +199,7 @@ func answer_challenge(answered: WordBank.Challenge, correct: bool) -> void:
 		return
 	if correct:
 		words_right += 1
+		SaveManager.add_album_word(answered.full_word())
 		_bonus_score += CHALLENGE_BONUS
 		_update_score()
 		words_changed.emit(words_right)
@@ -191,6 +224,7 @@ func end_run(reason: String = "crash") -> void:
 	_stop_magnet()
 	_stop_boost()
 	_set_state(State.GAME_OVER)
+	SaveManager.add_coins(coins)
 	words_record = SaveManager.submit_words(words_right)
 	var is_record := SaveManager.submit_score(score)
 	run_ended.emit(score, is_record, reason)
@@ -240,7 +274,7 @@ func _stop_magnet() -> void:
 
 
 func _update_score() -> void:
-	var new_score := int(distance) + coins * COIN_SCORE + _bonus_score
+	var new_score := int(distance) + coins * coin_score() + _bonus_score
 	if new_score != score:
 		score = new_score
 		score_changed.emit(score)

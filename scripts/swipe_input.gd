@@ -1,8 +1,8 @@
 extends Node
 ## Converte gestos de toque em ações do mapa de controles, para que o
 ## resto do jogo só trate ações (move_left, jump...). Deslizar para os lados
-## troca de faixa, para cima pula, para baixo desliza. Um toque simples
-## começa ou recomeça a corrida.
+## troca de faixa, para cima pula, para baixo desliza. Fora da corrida, os
+## toques ficam para os botões do menu (Jogar, Loja, Álbum).
 
 const MIN_SWIPE := 60.0 ## pixels para contar como deslizar
 
@@ -12,7 +12,8 @@ var _tracking := false
 
 func _unhandled_input(event: InputEvent) -> void:
 	var touch := event as InputEventScreenTouch
-	if touch == null:
+	if touch == null or GameState.state != GameState.State.RUNNING:
+		_tracking = false
 		return
 	if touch.pressed:
 		_start = touch.position
@@ -23,8 +24,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	_tracking = false
 	var delta := touch.position - _start
 	if delta.length() < MIN_SWIPE:
-		if GameState.state != GameState.State.RUNNING:
-			_send("jump")
 		return
 	if absf(delta.x) > absf(delta.y):
 		_send("move_right" if delta.x > 0.0 else "move_left")

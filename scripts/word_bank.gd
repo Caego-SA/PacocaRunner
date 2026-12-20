@@ -139,3 +139,24 @@ func make_challenge(index: int) -> Challenge:
 	challenge.options = options
 	challenge.correct_lane = options.find(challenge.answer)
 	return challenge
+
+
+## Páginas do álbum de palavras: uma por grafia, nesta ordem.
+const ALBUM_RULES: Array[String] = ["s", "ss", "ç", "z", "g", "j", "r", "rr"]
+
+
+## Palavras completas (em maiúsculas) cuja resposta é a grafia `rule`.
+static func album_words(rule: String) -> Array[String]:
+	var words: Array[String] = []
+	for entry in WORDS:
+		if entry[1] == rule:
+			words.append(String(entry[0]).replace(BLANK, entry[1]).to_upper())
+	return words
+
+
+## Grafia (página do álbum) de uma palavra completa, ou "" se não estiver no banco.
+static func album_rule_of(word: String) -> String:
+	for entry in WORDS:
+		if String(entry[0]).replace(BLANK, entry[1]).to_upper() == word:
+			return entry[1]
+	return ""

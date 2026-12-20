@@ -1,5 +1,5 @@
 extends Area3D
-## Ímã de petiscos: power-up que puxa os biscoitos por GameState.MAGNET_DURATION
+## Ímã de petiscos: power-up que puxa os biscoitos por GameState.magnet_duration()
 ## segundos. Quem detecta é a hitbox da Paçoca, que chama collect().
 ## A ferradura é montada por código (um tubo varrido em U).
 
