@@ -6,6 +6,7 @@ extends CanvasLayer
 const MSG_MENU := "Paçoca Adventure\n\nToque na tela ou aperte Espaço para correr\n\nDeslize para os lados: troca de faixa e vira nas curvas\nPara cima: pula · Para baixo: desliza\n\nComplete a palavra: passe pelo portão com a letra certa!"
 const MSG_PAUSED := "Pausado\n\nToque em II ou aperte Esc para continuar"
 const MSG_GAME_OVER := "%s\n%s\n\nPontos: %d · Recorde: %d\nDistância: %d m%s\n\nToque ou aperte Espaço para correr de novo"
+const SPEED_LINES_FADE := 0.35 ## segundos para os riscos do turbo aparecerem ou sumirem
 const MSG_WORDS := "\nPalavras certas: %d · Recorde: %d"
 const MSG_WORDS_RECORD := "\nNovo recorde de palavras: %d!"
 const MSG_RECORDS := "Recorde: %d · Palavras: %d"
@@ -38,6 +39,7 @@ const END_REASONS := {
 @onready var _magnet_bar: ProgressBar = %MagnetBar
 @onready var _boost_pill: PanelContainer = %BoostPill
 @onready var _boost_bar: ProgressBar = %BoostBar
+@onready var _speed_lines: ColorRect = %SpeedLines
 @onready var _words_label: Label = %WordsLabel
 @onready var _distance_label: Label = %DistanceLabel
 @onready var _challenge_panel: PanelContainer = %ChallengePanel
@@ -46,6 +48,7 @@ const END_REASONS := {
 
 var _missed_word := ""
 var _hide_tween: Tween
+var _lines_tween: Tween
 
 
 func _ready() -> void:
@@ -56,6 +59,7 @@ func _ready() -> void:
 	GameState.run_ended.connect(_on_run_ended)
 	GameState.magnet_changed.connect(_on_magnet_changed)
 	GameState.boost_changed.connect(_on_boost_changed)
+	(_speed_lines.material as ShaderMaterial).set_shader_parameter(&"intensity", 0.0)
 	GameState.challenge_shown.connect(_on_challenge_shown)
 	GameState.challenge_answered.connect(_on_challenge_answered)
 	SaveManager.high_score_changed.connect(_on_high_score_changed)
@@ -99,6 +103,16 @@ func _on_magnet_changed(active: bool) -> void:
 
 func _on_boost_changed(active: bool) -> void:
 	_boost_pill.visible = active
+	if _lines_tween:
+		_lines_tween.kill()
+	var lines := _speed_lines.material as ShaderMaterial
+	if active:
+		_speed_lines.visible = true
+	_lines_tween = create_tween()
+	_lines_tween.tween_method(func(v: float) -> void: lines.set_shader_parameter(&"intensity", v),
+		float(lines.get_shader_parameter(&"intensity")), 1.0 if active else 0.0, SPEED_LINES_FADE)
+	if not active:
+		_lines_tween.tween_callback(_speed_lines.hide)
 
 
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
@@ -149,6 +163,8 @@ func _on_words_changed(words: int) -> void:
 
 func _on_state_changed(state: GameState.State) -> void:
 	_pause_button.visible = state == GameState.State.RUNNING or state == GameState.State.PAUSED
+	# os riscos do turbo param na pausa e voltam junto com a corrida
+	_speed_lines.visible = state == GameState.State.RUNNING and GameState.is_boost_active()
 	if state == GameState.State.MENU:
 		_challenge_panel.hide()
 		_missed_word = ""

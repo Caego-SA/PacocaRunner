@@ -31,7 +31,7 @@ const COIN_SCORE := 10 ## pontos por biscoito
 const STUMBLE_SLOWDOWN := 0.85 ## o tropeço tira 15% da velocidade
 const MAGNET_DURATION := 8.0 ## segundos que o ímã de petiscos dura
 const BOOST_DURATION := 5.0 ## segundos de supervelocidade da cenoura
-const BOOST_SPEED_FACTOR := 1.7 ## quanto mais rápido a Paçoca corre com a cenoura
+const BOOST_SPEED_FACTOR := 2.0 ## quanto mais rápido a Paçoca corre com a cenoura
 const CHALLENGE_BONUS := 50 ## pontos por palavra certa
 
 var state: State = State.MENU

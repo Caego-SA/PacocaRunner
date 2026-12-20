@@ -49,6 +49,8 @@ BRIDGE = "#3C6B5A"
 STONE = "#9C948A"
 HILL = "#3F8A4A"
 HILL_DARK = "#2F7440"
+HILL_TOP = "#86BD5C"
+HILL_ROCK = "#9A9488"
 # Floresta (cenário 2: estrada de terra até a cachoeira do Piraí)
 FOREST_LEAF = "#3A7D3A"
 FOREST_LEAF_DARK = "#2E6A33"
@@ -63,7 +65,11 @@ ROCK_LIGHT = "#C4BFB5"
 MOSS = "#5E8A3E"
 MOUNTAIN = "#3F7A4C"
 MOUNTAIN_DARK = "#336A40"
-MOUNTAIN_FAR = "#4F7F66"
+MOUNTAIN_FAR = "#4C7E66"
+MOUNTAIN_FAR_DARK = "#3B6A52"
+MOUNTAIN_FAR_TOP = "#7FA888"
+MOUNTAIN_FAR_ROCK = "#8F98A6"
+MOUNTAIN_TOP = "#6FA453"
 CLIFF = "#8A8076"
 POOL = "#4F9CB8"
 FOAM = "#EAF6FA"
@@ -226,6 +232,81 @@ def _branch(b, start, end, r0, r1, color, segments=6):
     for f in {f for v in verts for f in v.link_faces}:
         f.smooth = True
     return verts
+
+
+def _peak_height(x, y, peaks):
+    """Altura do relevo num ponto: picos em sino com contorno irregular,
+    juntos por um máximo suave (vales entre eles, sem degraus)."""
+    total = 0.0
+    for px, py, ph, pr, phase in peaks:
+        dx, dy = x - px, y - py
+        d = math.hypot(dx, dy)
+        a = math.atan2(dy, dx)
+        d *= 1.0 + 0.16 * math.sin(a * 5 + phase) + 0.08 * math.sin(a * 9 + phase * 2.3)
+        s = max(0.0, 1.0 - d / pr)
+        h = ph * s * s * (3 - 2 * s)
+        # ruga das encostas: sulcos descendo do cume
+        h *= 1.0 - 0.07 * (1 - abs(math.sin(a * 7 + phase))) * s
+        total += h ** 4
+    return total ** 0.25
+
+
+def _ridge(b, x_range, y_range, cells, peaks, palette, mask=None):
+    """Serra feita de uma grade de alturas (frente em +Y), pintada por altura e
+    inclinação: mata embaixo, verde-claro nas partes altas e rocha nas encostas
+    íngremes. `palette` = (base, meio, topo, rocha, altura do topo)."""
+    (x0, x1), (y0, y1), (nx, ny) = x_range, y_range, cells
+    grid = []
+    for j in range(ny + 1):
+        row = []
+        for i in range(nx + 1):
+            x = x0 + (x1 - x0) * i / nx
+            y = y0 + (y1 - y0) * j / ny
+            z = _peak_height(x, y, peaks)
+            if mask:
+                z *= mask(x, y)
+            row.append(b.bm.verts.new((x, y, max(z, 0.0) - 1.0)))
+        grid.append(row)
+    faces = []
+    for j in range(ny):
+        for i in range(nx):
+            faces.append(b.bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])))
+    verts = [v for row in grid for v in row]
+    bmesh.ops.recalc_face_normals(b.bm, faces=faces)
+    for f in faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    b.bm.normal_update()
+    base, mid, top, rock, top_height = palette
+    for f in faces:
+        f.smooth = True
+        for loop in f.loops:
+            v = loop.vert
+            t = (v.co.z + 1.0) / top_height
+            c = _mix(base, mid, t * 1.6) if t < 0.62 else _mix(mid, top, (t - 0.62) / 0.38)
+            steep = 1.0 - v.normal.z
+            if steep > 0.32:
+                k = min(1.0, (steep - 0.32) * 3.0) * min(1.0, t * 2.5)
+                cr = rgb(rock)
+                c = [c[i] + (cr[i] - c[i]) * k for i in range(3)] + [1.0]
+            loop[b.color] = c
+    return verts
+
+
+def _hill_trees(b, rnd, peaks, mask, count, x_range, y_range, low, high, size, max_height):
+    """Tufos de árvores espalhados pelas encostas baixas, vistos de longe."""
+    placed = 0
+    tries = 0
+    while placed < count and tries < count * 30:
+        tries += 1
+        x = rnd.uniform(*x_range)
+        y = rnd.uniform(*y_range)
+        z = _peak_height(x, y, peaks) * (mask(x, y) if mask else 1.0) - 1.0
+        if z < 1.0 or z > max_height:
+            continue
+        r = size * rnd.uniform(0.8, 1.3)
+        _leaf_clump(b, (x, y, z + r * 0.25), (r, r, r * 0.9), rnd, low, high, segments=7, rings=5)
+        placed += 1
 
 
 # ---------------------------------------------------------------- peças
@@ -470,21 +551,22 @@ def bridge():
 
 
 def hills():
-    """Morros de fundo: cones baixos e arredondados."""
+    """Morros de fundo do calçadão: serra verde de encostas suaves, com tufos de
+    árvores nas partes baixas e pedra aparecendo nos trechos íngremes.
+    Frente (+Y) virada para a pista."""
     rnd = random.Random(11)
     b = Builder("Hills")
-    for k in range(7):
-        x = -90 + k * 30 + rnd.uniform(-8, 8)
-        h = rnd.uniform(16, 28)
-        r = rnd.uniform(30, 42)
-        res = bmesh.ops.create_cone(b.bm, cap_ends=False, segments=16, radius1=r, radius2=r * 0.45, depth=h)
-        m = Matrix.Translation((x, rnd.uniform(-10, 10), h / 2))
-        verts = b._add(res["verts"], HILL if k % 2 else HILL_DARK, m)
-        for f in {f for v in verts for f in v.link_faces}:
-            f.smooth = True
-        b.sphere((x, 0, h), (r * 0.45, r * 0.45, h * 0.35), HILL if k % 2 else HILL_DARK, segments=16, rings=6)
+    peaks = []
+    for k in range(9):
+        x = -110 + k * 27 + rnd.uniform(-7, 7)
+        peaks.append((x, rnd.uniform(-34, -14), rnd.uniform(34, 56), rnd.uniform(34, 46), rnd.uniform(0, 6.28)))
+    for k in range(4):  # morrinhos na frente, mais baixos
+        peaks.append((-90 + k * 60 + rnd.uniform(-10, 10), rnd.uniform(0, 8), rnd.uniform(14, 22),
+                      rnd.uniform(22, 30), rnd.uniform(0, 6.28)))
+    palette = (HILL_DARK, HILL, HILL_TOP, HILL_ROCK, 56.0)
+    _ridge(b, (-135, 135), (-70, 26), (72, 22), peaks, palette)
+    _hill_trees(b, rnd, peaks, None, 80, (-120, 120), (-30, 22), HILL_DARK, HILL_TOP, 2.2, 30)
     return b.finish()
-
 
 
 # ---------------------------------------------------------------- floresta
@@ -649,39 +731,33 @@ def forest_gate():
 
 
 def mountains(seed=71):
-    """Montanhas da serra ao fundo, com o paredão da cachoeira do Piraí no meio.
+    """Serra ao fundo, com o paredão da cachoeira do Piraí no meio.
     A frente (+Y) fica virada para a pista. A água em si é desenhada no jogo
     (Backdrop), na frente do paredão (y = 1,5), entre x = -5 e 5 e de z = 4 até 54."""
     rnd = random.Random(seed)
     b = Builder("Mountains")
-    # fileira de trás, mais alta e azulada (longe)
-    for k in range(6):
-        x = -110 + k * 44 + rnd.uniform(-10, 10)
-        h = rnd.uniform(70, 95)
-        r = rnd.uniform(45, 60)
-        res = bmesh.ops.create_cone(b.bm, cap_ends=False, segments=12, radius1=r, radius2=r * 0.35, depth=h)
-        b.sphere((x, -40, h), (r * 0.35, r * 0.35, h * 0.18), MOUNTAIN_FAR, segments=12, rings=5)
-        verts = b._add(res["verts"], MOUNTAIN_FAR, Matrix.Translation((x, -40 + rnd.uniform(-8, 8), h / 2)))
-        for f in {f for v in verts for f in v.link_faces}:
-            f.smooth = True
-    # fileira da frente, verde
+    # serra de trás: alta, azulada pela distância, com o pico atrás da cachoeira
+    back = [(0.0, -48.0, 74.0, 40.0, 1.3)]
     for k in range(7):
-        x = -105 + k * 35 + rnd.uniform(-6, 6)
-        if abs(x) < 25:
-            continue
-        h = rnd.uniform(40, 58)
-        r = rnd.uniform(30, 40)
-        res = bmesh.ops.create_cone(b.bm, cap_ends=False, segments=12, radius1=r, radius2=r * 0.4, depth=h)
-        b.sphere((x, 0, h), (r * 0.4, r * 0.4, h * 0.2), MOUNTAIN if k % 2 else MOUNTAIN_DARK, segments=12, rings=5)
-        verts = b._add(res["verts"], MOUNTAIN if k % 2 else MOUNTAIN_DARK, Matrix.Translation((x, 0, h / 2)))
-        for f in {f for v in verts for f in v.link_faces}:
-            f.smooth = True
-    # morro do meio, atrás do paredão, para o paredão sair da mata
-    res = bmesh.ops.create_cone(b.bm, cap_ends=False, segments=14, radius1=34, radius2=14, depth=72)
-    verts = b._add(res["verts"], MOUNTAIN, Matrix.Translation((0, -48, 36)))
-    for f in {f for v in verts for f in v.link_faces}:
-        f.smooth = True
-    b.sphere((0, -48, 72), (14, 14, 9), MOUNTAIN, segments=12, rings=5)
+        x = -140 + k * 46 + rnd.uniform(-9, 9)
+        if abs(x) < 20:
+            x += 30
+        back.append((x, rnd.uniform(-75, -45), rnd.uniform(66, 92), rnd.uniform(48, 62), rnd.uniform(0, 6.28)))
+    _ridge(b, (-175, 175), (-115, -10), (80, 22), back, (MOUNTAIN_FAR_DARK, MOUNTAIN_FAR, MOUNTAIN_FAR_TOP,
+                                                         MOUNTAIN_FAR_ROCK, 98.0))
+    # serra da frente: verde de mata, aberta no meio para o paredão aparecer
+    front = []
+    for k in range(6):
+        x = (-1 if k % 2 else 1) * (34 + (k // 2) * 38 + rnd.uniform(-6, 6))
+        front.append((x, rnd.uniform(-28, -12), rnd.uniform(38, 56), rnd.uniform(30, 38), rnd.uniform(0, 6.28)))
+
+    def opening(x, y):
+        s = max(0.0, min(1.0, (abs(x) - 13.0) / 18.0))
+        return s * s * (3 - 2 * s)
+
+    _ridge(b, (-165, 165), (-60, 18), (72, 16), front, (MOUNTAIN_DARK, MOUNTAIN, MOUNTAIN_TOP, CLIFF, 56.0),
+           mask=opening)
+    _hill_trees(b, rnd, front, opening, 70, (-150, 150), (-25, 16), FOREST_SHADE, FOREST_SUN, 2.6, 30)
     # paredão da cachoeira: rocha com mata em cima e nos lados
     b.box((0, -4, 28), (18, 10, 56), CLIFF)
     for k in range(9):
@@ -689,11 +765,11 @@ def mountains(seed=71):
               (2.5, 1.6, 4.0), rnd, colors=(CLIFF, ROCK_DARK, ROCK), moss=True, detail=2)
     for k in range(22):
         side = -1 if k % 2 else 1
-        b.sphere((side * rnd.uniform(10, 22), rnd.uniform(-2, 3), rnd.uniform(4, 60)), (5, 3.5, 4.2),
-                 rnd.choice((FOREST_LEAF, FOREST_LEAF_DARK)), segments=8, rings=5)
+        _leaf_clump(b, (side * rnd.uniform(10, 22), rnd.uniform(-2, 3), rnd.uniform(4, 60)), (5, 3.5, 4.2), rnd,
+                    FOREST_SHADE, FOREST_SUN, segments=8, rings=5)
     for k in range(7):
-        b.sphere((-12 + k * 4, rnd.uniform(-4, 1), 57 + rnd.uniform(-1, 1)), (4.5, 4, 3),
-                 rnd.choice((FOREST_LEAF, FOREST_LEAF_DARK, FOREST_LEAF_LIGHT)), segments=8, rings=5)
+        _leaf_clump(b, (-12 + k * 4, rnd.uniform(-4, 1), 57 + rnd.uniform(-1, 1)), (4.5, 4, 3), rnd,
+                    FOREST_SHADE, FOREST_SUN, segments=8, rings=5)
     # poço embaixo da cachoeira, com pedras em volta
     res = bmesh.ops.create_circle(b.bm, cap_ends=True, segments=20, radius=11)
     b._add(res["verts"], POOL, Matrix.Translation((0, 8, 0.5)))

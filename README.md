@@ -19,7 +19,7 @@ A Paçoca corre pelo calçadão do rio, com casas enxaimel de um lado e o rio do
 
 Depois de 800 m, a Paçoca passa por um pórtico de madeira e entra na trilha da cachoeira do Piraí: estrada de terra no meio da mata, com a serra e a cachoeira ao fundo e pedras grandes no lugar dos caixotes. A distância percorrida aparece no canto da tela.
 
-Cenoura: de vez em quando aparece uma cenoura numa faixa. Pegando, a Paçoca ganha turbo por 5 segundos: corre bem mais rápido, derruba qualquer obstáculo no caminho, passa direto pelos portões e vira sozinha nas curvas. Uma barra "Turbo" mostra o tempo que resta.
+Cenoura: de vez em quando aparece uma cenoura numa faixa. Pegando, a Paçoca ganha turbo por 5 segundos: corre com o dobro da velocidade, com riscos de vento passando pela tela, derruba qualquer obstáculo no caminho, passa direto pelos portões e vira sozinha nas curvas. Uma barra "Turbo" mostra o tempo que resta.
 
 Desafios de ortografia: de vez em quando aparece no alto da tela uma palavra com uma parte faltando (s, ss, ç, z, j, g, r ou rr), e na pista surgem três portões, um por faixa, cada um com uma opção. Só o portão com a grafia certa abre; o errado segura a Paçoca e a corrida acaba mostrando a palavra certa. Cada acerto vale 50 pontos. As palavras ficam em `scripts/word_bank.gd`.
 

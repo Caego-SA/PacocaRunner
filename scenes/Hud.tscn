@@ -3,6 +3,10 @@
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 [ext_resource type="FontVariation" path="res://assets/fonts/baloo2_extrabold.tres" id="2_title"]
 [ext_resource type="FontVariation" path="res://assets/fonts/nunito_bold.tres" id="3_body"]
+[ext_resource type="Shader" path="res://shaders/speed_lines.gdshader" id="4_lines"]
+
+[sub_resource type="ShaderMaterial" id="Mat_lines"]
+shader = ExtResource("4_lines")
 
 [sub_resource type="StyleBoxFlat" id="Style_pill"]
 content_margin_left = 22.0
@@ -81,6 +85,17 @@ corner_radius_bottom_left = 8
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1_hud")
+
+[node name="SpeedLines" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+material = SubResource("Mat_lines")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="CoinsPill" type="PanelContainer" parent="."]
 offset_left = 24.0
