@@ -1,18 +1,46 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
-[ext_resource type="Material" path="res://materials/toon_pacoca.tres" id="2_pacoca"]
+[ext_resource type="Material" path="res://materials/toon_pacoca.tres" id="m_pacoca"]
+[ext_resource type="Material" path="res://materials/toon_pacoca_belly.tres" id="m_pacoca_belly"]
+[ext_resource type="Material" path="res://materials/toon_pacoca_dark.tres" id="m_pacoca_dark"]
+[ext_resource type="Material" path="res://materials/toon_pacoca_ear.tres" id="m_pacoca_ear"]
+[ext_resource type="Material" path="res://materials/toon_pacoca_ear_inner.tres" id="m_pacoca_ear_inner"]
+[ext_resource type="Material" path="res://materials/toon_pacoca_eye.tres" id="m_pacoca_eye"]
+[ext_resource type="Material" path="res://materials/toon_bandana.tres" id="m_bandana"]
 
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
-radius = 0.35
-height = 1.2
+[sub_resource type="CapsuleMesh" id="Mesh_body"]
+radius = 0.3
+height = 0.95
+radial_segments = 20
+rings = 6
 
-[sub_resource type="SphereMesh" id="SphereMesh_head"]
-radius = 0.32
-height = 0.6
+[sub_resource type="SphereMesh" id="Mesh_sphere"]
+radius = 0.5
+height = 1.0
+radial_segments = 20
+rings = 10
 
-[sub_resource type="PrismMesh" id="PrismMesh_ear"]
-size = Vector3(0.18, 0.25, 0.08)
+[sub_resource type="SphereMesh" id="Mesh_small_sphere"]
+radius = 0.5
+height = 1.0
+radial_segments = 10
+rings = 5
+
+[sub_resource type="CapsuleMesh" id="Mesh_leg"]
+radius = 0.085
+height = 0.34
+radial_segments = 10
+rings = 2
+
+[sub_resource type="TorusMesh" id="Mesh_collar"]
+inner_radius = 0.2
+outer_radius = 0.28
+rings = 20
+ring_segments = 8
+
+[sub_resource type="PrismMesh" id="Mesh_knot"]
+size = Vector3(0.34, 0.24, 0.05)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_hitbox"]
 size = Vector3(0.7, 1, 1.2)
@@ -23,24 +51,94 @@ script = ExtResource("1_player")
 [node name="Visual" type="Node3D" parent="."]
 
 [node name="Body" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0.4, 0)
-mesh = SubResource("CapsuleMesh_body")
-surface_material_override/0 = ExtResource("2_pacoca")
+transform = Transform3D(1.12, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.42, 0.08)
+mesh = SubResource("Mesh_body")
+surface_material_override/0 = ExtResource("m_pacoca")
+
+[node name="Chest" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.5, 0, 0, 0, 0.48, 0, 0, 0, 0.4, 0, 0.38, -0.24)
+mesh = SubResource("Mesh_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_belly")
 
 [node name="Head" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, -0.55)
-mesh = SubResource("SphereMesh_head")
-surface_material_override/0 = ExtResource("2_pacoca")
+transform = Transform3D(0.72, 0, 0, 0, 0.64, 0, 0, 0, 0.62, 0, 0.8, -0.42)
+mesh = SubResource("Mesh_sphere")
+surface_material_override/0 = ExtResource("m_pacoca")
+
+[node name="Muzzle" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.36, 0, 0, 0, 0.24, 0, 0, 0, 0.18, 0, 0.72, -0.66)
+mesh = SubResource("Mesh_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_dark")
+
+[node name="Nose" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.12, 0, 0, 0, 0.07, 0, 0, 0, 0.07, 0, 0.79, -0.745)
+mesh = SubResource("Mesh_small_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_eye")
+
+[node name="EyeLeft" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.13, 0, 0, 0, 0.14, 0, 0, 0, 0.1, -0.15, 0.85, -0.665)
+mesh = SubResource("Mesh_small_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_eye")
+
+[node name="EyeRight" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.13, 0, 0, 0, 0.14, 0, 0, 0, 0.1, 0.15, 0.85, -0.665)
+mesh = SubResource("Mesh_small_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_eye")
 
 [node name="EarLeft" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.17, 0.98, -0.55)
-mesh = SubResource("PrismMesh_ear")
-surface_material_override/0 = ExtResource("2_pacoca")
+transform = Transform3D(0.2318, -0.13486, 0, 0.093139, 0.33196, 0.0094076, -0.0097893, -0.03489, 0.089507, -0.21, 1.1, -0.37)
+mesh = SubResource("Mesh_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_ear")
+
+[node name="EarLeftInner" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.15762, -0.097398, 0, 0.063334, 0.23975, 0.0052264, -0.0066567, -0.025198, 0.049726, -0.205, 1.085, -0.405)
+mesh = SubResource("Mesh_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_ear_inner")
 
 [node name="EarRight" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.17, 0.98, -0.55)
-mesh = SubResource("PrismMesh_ear")
-surface_material_override/0 = ExtResource("2_pacoca")
+transform = Transform3D(0.2318, 0.13486, 0, -0.093139, 0.33196, 0.0094076, 0.0097893, -0.03489, 0.089507, 0.21, 1.1, -0.37)
+mesh = SubResource("Mesh_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_ear")
+
+[node name="EarRightInner" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.15762, 0.097398, 0, -0.063334, 0.23975, 0.0052264, 0.0066567, -0.025198, 0.049726, 0.205, 1.085, -0.405)
+mesh = SubResource("Mesh_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_ear_inner")
+
+[node name="Bandana" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1.05, 0, 0, 0, 0.42262, -0.90631, 0, 0.90631, 0.42262, 0, 0.6, -0.3)
+mesh = SubResource("Mesh_collar")
+surface_material_override/0 = ExtResource("m_bandana")
+
+[node name="BandanaKnot" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(-1, 0, 0, 0, -0.93969, 0.34202, 0, 0.34202, 0.93969, 0, 0.4, -0.5)
+mesh = SubResource("Mesh_knot")
+surface_material_override/0 = ExtResource("m_bandana")
+
+[node name="LegFrontLeft" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.17, 0.16, -0.22)
+mesh = SubResource("Mesh_leg")
+surface_material_override/0 = ExtResource("m_pacoca")
+
+[node name="LegFrontRight" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.17, 0.16, -0.22)
+mesh = SubResource("Mesh_leg")
+surface_material_override/0 = ExtResource("m_pacoca")
+
+[node name="LegBackLeft" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1.1, 0, 0, 0, 1, 0, 0, 0, 1.1, -0.18, 0.16, 0.36)
+mesh = SubResource("Mesh_leg")
+surface_material_override/0 = ExtResource("m_pacoca")
+
+[node name="LegBackRight" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1.1, 0, 0, 0, 1, 0, 0, 0, 1.1, 0.18, 0.16, 0.36)
+mesh = SubResource("Mesh_leg")
+surface_material_override/0 = ExtResource("m_pacoca")
+
+[node name="Tail" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.13, 0, 0, 0, 0.12, 0, 0, 0, 0.13, 0, 0.56, 0.58)
+mesh = SubResource("Mesh_small_sphere")
+surface_material_override/0 = ExtResource("m_pacoca_dark")
 
 [node name="Hitbox" type="Area3D" parent="."]
 collision_layer = 1

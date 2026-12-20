@@ -5,7 +5,10 @@
 [resource]
 render_priority = 0
 shader = ExtResource("1_toon")
-shader_parameter/albedo = Color(0.62, 0.6, 0.58, 1)
-shader_parameter/bands = 2
-shader_parameter/shadow_strength = 0.35
+shader_parameter/albedo = Color(0.690, 0.604, 0.510, 1)
+shader_parameter/pattern = 1
+shader_parameter/pattern_color = Color(0.369, 0.318, 0.282, 1)
+shader_parameter/pattern_world_space = true
 shader_parameter/rim_amount = 0.0
+shader_parameter/paint_noise = 0.07
+shader_parameter/pattern_scale = 1.5

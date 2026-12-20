@@ -7,11 +7,11 @@ const MAT_LOW := preload("res://materials/toon_low.tres")
 const MAT_HIGH := preload("res://materials/toon_high.tres")
 const MAT_CART := preload("res://materials/toon_cart.tres")
 
-## Hidrante/lixeira: desviar.
+## Caixote de madeira: desviar.
 const SIZE_BLOCK := Vector3(1.4, 1.6, 1.0)
-## Mangueira no chão: pular.
+## Cavalete listrado vermelho e branco: pular.
 const SIZE_LOW := Vector3(2.0, 0.5, 0.5)
-## Varal/banco alto: deslizar por baixo.
+## Faixa azul (toldo): deslizar por baixo.
 const SIZE_HIGH := Vector3(2.2, 1.2, 0.4)
 const HIGH_BOTTOM := 0.8 ## altura do vão embaixo do obstáculo alto
 ## Carrinho de feira: anda na direção da Paçoca.
