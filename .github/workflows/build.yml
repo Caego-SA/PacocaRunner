@@ -208,6 +208,34 @@ jobs:
 
       - run: mv apk/PacocaAdventure.apk site/pacoca-adventure.apk
 
+      # O navegador guarda o index.pck (o jogo em si) e podia seguir abrindo a
+      # versão antiga mesmo com Ctrl+F5. Cada publicação dá um nome novo ao
+      # pacote (index-<commit>.pck) e o index.html passa a pedir esse nome.
+      - name: Nome novo para o pacote do jogo (evita versão antiga em cache)
+        env:
+          VERSION: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          version = os.environ["VERSION"][:10]
+          html_path = "site/index.html"
+          html = open(html_path, encoding="utf-8").read()
+          match = re.search(r"const GODOT_CONFIG = (\{.*?\});", html)
+          if not match:
+              raise SystemExit("GODOT_CONFIG não encontrado no index.html")
+          config = json.loads(match.group(1))
+          old = config.get("mainPack") or "index.pck"
+          new = "index-%s.pck" % version
+          os.rename(os.path.join("site", old), os.path.join("site", new))
+          config["mainPack"] = new
+          sizes = config.get("fileSizes", {})
+          if old in sizes:
+              sizes[new] = sizes.pop(old)
+          html = html.replace(match.group(1), json.dumps(config, separators=(",", ":")))
+          open(html_path, "w", encoding="utf-8").write(html)
+          print("pacote:", new)
+          PY
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
