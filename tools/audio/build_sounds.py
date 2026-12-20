@@ -329,6 +329,35 @@ def sfx_smash():
     return layer([(thud, 0.0), (lowpass(knock, 3000), 0.0)])
 
 
+# Maçã e super giro: ruído de um gerador próprio (não mexe no sorteio dos
+# outros sons e da música).
+SPIN_RNG = np.random.default_rng(23)
+
+
+def spin_noise(seconds):
+    return SPIN_RNG.uniform(-1.0, 1.0, int(seconds * RATE))
+
+
+def sfx_apple():
+    # mordida crocante e um brilho girando para cima, de poder novo
+    crunch = lowpass(spin_noise(0.09), 3500) * envelope(int(0.09 * RATE), 0.002, 0.03)
+    crunch2 = lowpass(spin_noise(0.07), 2500) * envelope(int(0.07 * RATE), 0.002, 0.025) * 0.8
+    notes = [74, 79, 83, 86, 91]
+    parts = [(bell(midi_hz(n), 0.3, 0.08) * 0.6, 0.16 + i * 0.05) for i, n in enumerate(notes)]
+    return layer([(crunch, 0.0), (crunch2, 0.07)] + parts)
+
+
+def sfx_spin():
+    # "vuvu" de cambalhota: sopro que pulsa a cada volta, subindo de tom
+    seconds = 0.5
+    x = spin_noise(seconds)
+    swish = lowpass(x, 3000) - lowpass(x, 500)
+    t = timeline(seconds)
+    pulses = (0.5 + 0.5 * np.sin(2 * np.pi * 4.0 * t - np.pi / 2)) ** 2
+    tone = np.sin(sweep(300, 600, seconds, 0.8)) * 0.25
+    return (swish * pulses + tone) * np.sin(np.linspace(0, np.pi, len(t))) ** 0.8
+
+
 SFX = {
     "coin": sfx_coin,
     "jump": sfx_jump,
@@ -345,6 +374,8 @@ SFX = {
     "wrong": sfx_wrong,
     "boost": sfx_boost,
     "smash": sfx_smash,
+    "apple": sfx_apple,
+    "spin": sfx_spin,
 }
 
 

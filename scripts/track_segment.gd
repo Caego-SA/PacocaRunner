@@ -81,6 +81,7 @@ const OBSTACLE_SCENE := preload("res://scenes/Obstacle.tscn")
 const COIN_SCENE := preload("res://scenes/Coin.tscn")
 const MAGNET_SCENE := preload("res://scenes/Magnet.tscn")
 const CARROT_SCENE := preload("res://scenes/Carrot.tscn")
+const APPLE_SCENE := preload("res://scenes/Apple.tscn")
 const GATE_SCENE := preload("res://scenes/Gate.tscn")
 ## Onde ficam os portões do desafio de ortografia (o resto da reta fica livre).
 const GATE_DISTANCE := 14.0
@@ -778,10 +779,13 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 	var row_count := generator.rows_for_chunk(difficulty)
 	var place_magnet := generator.roll_magnet()
 	var place_carrot := generator.roll_carrot()
+	var place_apple := generator.roll_apple()
 	if obstacle_free:
 		var lane := generator.rng.randi_range(0, PatternGenerator.LANES - 1)
 		if place_carrot:
 			_spawn_item(CARROT_SCENE, lane, (first + last) / 2.0)
+		elif place_apple:
+			_spawn_item(APPLE_SCENE, lane, (first + last) / 2.0)
 		elif place_magnet:
 			_spawn_magnet(lane, (first + last) / 2.0)
 		else:
@@ -802,6 +806,10 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 			# a cenoura fica na faixa livre da fileira seguinte
 			_spawn_item(CARROT_SCENE, coin_lane, s)
 			place_carrot = false
+		elif place_apple and coin_lane >= 0:
+			# a maçã também fica numa faixa livre, numa fileira sem outro item
+			_spawn_item(APPLE_SCENE, coin_lane, s)
+			place_apple = false
 		elif coin_lane >= 0 and generator.rng.randf() < COIN_LINE_CHANCE:
 			_spawn_coin_line(coin_lane, s)
 

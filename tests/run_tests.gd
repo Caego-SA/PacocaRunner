@@ -30,6 +30,7 @@ func _init() -> void:
 	test_challenge_spacing()
 	test_biome_by_distance()
 	test_carrot_spacing()
+	test_apple_spacing()
 	test_special_rows()
 	test_special_spacing()
 	test_shop_prices()
@@ -262,6 +263,20 @@ func test_biome_by_distance() -> void:
 	check(Generator.biome_at(Generator.FOREST_DISTANCE - 1.0) == Generator.Biome.TOWN, "floresta cedo demais")
 	check(Generator.biome_at(Generator.FOREST_DISTANCE) == Generator.Biome.FOREST, "floresta não começou")
 	check(Generator.biome_at(Generator.FOREST_DISTANCE * 3.0) == Generator.Biome.FOREST, "floresta acabou")
+
+
+func test_apple_spacing() -> void:
+	for seed_value in range(1, 21):
+		var gen := Generator.new(seed_value)
+		var since_last := 0
+		var apples := 0
+		for i in 500:
+			since_last += 1
+			if gen.roll_apple():
+				check(since_last >= Generator.APPLE_MIN_GAP, "maçã com só %d trechos de intervalo" % since_last)
+				since_last = 0
+				apples += 1
+		check(apples > 0, "nenhuma maçã em 500 trechos (semente %d)" % seed_value)
 
 
 func test_carrot_spacing() -> void:

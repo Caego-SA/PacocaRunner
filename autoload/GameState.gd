@@ -21,6 +21,10 @@ signal words_changed(words_right: int)
 signal distance_changed(meters: int)
 ## A Paçoca entrou em outro cenário (PatternGenerator.Biome).
 signal biome_changed(biome: int)
+## O super giro da maçã ligou (true) ou acabou (false).
+signal spin_power_changed(active: bool)
+## A Paçoca começou uma cambalhota do super giro.
+signal spin_started
 ## O patinete aguentou uma batida no lugar da Paçoca.
 signal shield_used
 
@@ -34,6 +38,11 @@ const STUMBLE_SLOWDOWN := 0.85 ## o tropeço tira 15% da velocidade
 const MAGNET_DURATION := 8.0 ## segundos que o ímã de petiscos dura (sem melhoria)
 const BOOST_DURATION := 5.0 ## segundos de supervelocidade da cenoura (sem melhoria)
 const BOOST_SPEED_FACTOR := 2.0 ## quanto mais rápido a Paçoca corre com a cenoura
+## Maçã: por SPIN_POWER_DURATION segundos, cada toque faz a Paçoca dar uma
+## cambalhota rápida para frente que destrói o obstáculo em que ela encostar.
+const SPIN_POWER_DURATION := 12.0
+const SPIN_ROLL_TIME := 0.5 ## segundos de cada cambalhota
+const SPIN_DASH_FACTOR := 1.6 ## quanto mais rápido ela avança rolando
 const CHALLENGE_BONUS := 50 ## pontos por palavra certa
 
 var state: State = State.MENU
@@ -47,6 +56,10 @@ var last_end_reason: String = ""
 var magnet_time_left: float = 0.0
 ## Segundos restantes da supervelocidade da cenoura (0 = desligada).
 var boost_time_left: float = 0.0
+## Segundos restantes do super giro da maçã (0 = desligado).
+var spin_time_left: float = 0.0
+## Segundos restantes da cambalhota em andamento (0 = não está rolando).
+var roll_time_left: float = 0.0
 ## Desafio de ortografia na tela (WordBank.Challenge), ou null.
 var challenge: WordBank.Challenge
 ## Palavras acertadas nesta corrida.
@@ -84,6 +97,12 @@ func _process(delta: float) -> void:
 		boost_time_left = maxf(boost_time_left - delta, 0.0)
 		if boost_time_left == 0.0:
 			boost_changed.emit(false)
+	if roll_time_left > 0.0:
+		roll_time_left = maxf(roll_time_left - delta, 0.0)
+	if spin_time_left > 0.0:
+		spin_time_left = maxf(spin_time_left - delta, 0.0)
+		if spin_time_left == 0.0:
+			spin_power_changed.emit(false)
 
 
 ## Dificuldade de 0 a 1, proporcional à velocidade atual.
@@ -149,9 +168,11 @@ func try_shield() -> bool:
 	return true
 
 
-## Velocidade com que a Paçoca anda agora (a da corrida, ou mais com a cenoura).
+## Velocidade com que a Paçoca anda agora (a da corrida, mais com a cenoura
+## e mais ainda no meio de uma cambalhota do super giro).
 func move_speed() -> float:
-	return speed * BOOST_SPEED_FACTOR if is_boost_active() else speed
+	var value := speed * BOOST_SPEED_FACTOR if is_boost_active() else speed
+	return value * SPIN_DASH_FACTOR if is_rolling() else value
 
 
 func is_boost_active() -> bool:
@@ -164,6 +185,37 @@ func activate_boost() -> void:
 	boost_time_left = boost_duration()
 	if not was_active:
 		boost_changed.emit(true)
+
+
+func is_spin_power_active() -> bool:
+	return spin_time_left > 0.0
+
+
+func is_rolling() -> bool:
+	return roll_time_left > 0.0
+
+
+## Progresso da cambalhota atual, de 0 (começo) a 1 (fim).
+func roll_progress() -> float:
+	return 1.0 - roll_time_left / SPIN_ROLL_TIME
+
+
+## Pegou a maçã: super giro por SPIN_POWER_DURATION segundos (outra renova o tempo).
+func activate_spin_power() -> void:
+	var was_active := is_spin_power_active()
+	spin_time_left = SPIN_POWER_DURATION
+	if not was_active:
+		spin_power_changed.emit(true)
+
+
+## O jogador tocou na tela: começa uma cambalhota, se o super giro estiver
+## ligado e ela não estiver no meio de outra. Devolve se começou.
+func start_roll() -> bool:
+	if state != State.RUNNING or not is_spin_power_active() or is_rolling():
+		return false
+	roll_time_left = SPIN_ROLL_TIME
+	spin_started.emit()
+	return true
 
 
 func is_magnet_active() -> bool:
@@ -223,6 +275,7 @@ func end_run(reason: String = "crash") -> void:
 	last_end_reason = reason
 	_stop_magnet()
 	_stop_boost()
+	_stop_spin()
 	_set_state(State.GAME_OVER)
 	SaveManager.add_coins(coins)
 	words_record = SaveManager.submit_words(words_right)
@@ -255,6 +308,7 @@ func _reset() -> void:
 		biome_changed.emit(biome)
 	_stop_magnet()
 	_stop_boost()
+	_stop_spin()
 	speed_changed.emit(speed)
 	coins_changed.emit(coins)
 	score_changed.emit(score)
@@ -265,6 +319,13 @@ func _stop_boost() -> void:
 	if is_boost_active():
 		boost_time_left = 0.0
 		boost_changed.emit(false)
+
+
+func _stop_spin() -> void:
+	roll_time_left = 0.0
+	if is_spin_power_active():
+		spin_time_left = 0.0
+		spin_power_changed.emit(false)
 
 
 func _stop_magnet() -> void:
