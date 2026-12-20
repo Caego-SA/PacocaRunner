@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Interface: pontos, biscoitos, ímã, turbo, super giro, recorde, pausa, desafio de ortografia
+## Interface: pontos, biscoitos, vidas, ímã, turbo, super giro, recorde, pausa, desafio de ortografia
 ## e mensagens de início e fim.
 ## Só lê o GameState e o SaveManager pelos sinais.
 
@@ -14,6 +14,14 @@ const MSG_TOAST_PAGE := "Página %s completa! +%d biscoitos"
 const MSG_TOAST_SHIELD := "O patinete salvou a Paçoca!"
 const MSG_TOAST_TURBO := "Largada turbo!"
 const MSG_TOAST_SPIN := "Super giro! Toque para rolar"
+const MSG_LIFE_LOST := "%s\n\nPerdeu uma vida!\n%s\n\nVoltando um pouquinho..."
+const MSG_LIVES_LEFT_ONE := "Só falta 1 vida"
+const MSG_LIVES_LEFT := "Faltam %d vidas"
+const LIVES_TOP := 182.0 ## altura da pílula das vidas (embaixo da de palavras)
+const LIVES_RIGHT := 24.0 ## distância da pílula das vidas até a borda direita
+const HEART_SIZE := Vector2(34.0, 30.0)
+const HEART_FULL := Color("#FF5A7A")
+const HEART_EMPTY := Color(1, 1, 1, 0.25)
 const TOAST_TIME := 2.2 ## segundos que o aviso fica na tela
 const MENU_BUTTONS_BOTTOM := 150.0 ## distância dos botões do menu até a base da tela
 const SHOP_SCENE := preload("res://scenes/Shop.tscn")
@@ -71,6 +79,8 @@ var _toast: Label
 var _shop: Control
 var _album: Control
 var _options: Control
+var _lives_pill: PanelContainer
+var _hearts: Array[Control] = []
 
 
 func _ready() -> void:
@@ -97,6 +107,10 @@ func _ready() -> void:
 	_on_distance_changed(int(GameState.distance))
 	_on_high_score_changed(SaveManager.high_score)
 	_build_menu()
+	_build_lives()
+	GameState.lives_changed.connect(_on_lives_changed)
+	GameState.life_lost.connect(_on_life_lost)
+	_on_lives_changed(GameState.lives.left)
 	SaveManager.bank_changed.connect(_on_bank_changed)
 	SaveManager.shop_changed.connect(_update_shield_label)
 	SaveManager.album_word_added.connect(_on_album_word_added)
@@ -209,6 +223,7 @@ func _on_state_changed(state: GameState.State) -> void:
 		_album.hide()
 		_options.hide()
 	_pause_button.visible = state == GameState.State.RUNNING or state == GameState.State.PAUSED
+	_lives_pill.visible = not in_menu
 	# os riscos do turbo param na pausa e voltam junto com a corrida
 	_speed_lines.visible = state == GameState.State.RUNNING and GameState.is_boost_active()
 	if state == GameState.State.MENU:
@@ -233,6 +248,60 @@ func _on_run_ended(score: int, is_record: bool, reason: String) -> void:
 	if GameState.words_record:
 		words = MSG_WORDS_RECORD % GameState.words_right
 	_show_message(MSG_GAME_OVER % [cause, title, score, SaveManager.high_score, int(GameState.distance), words])
+
+
+func _on_life_lost(reason: String, lives_left: int) -> void:
+	var cause: String = END_REASONS.get(reason, "")
+	if reason == "wrong" and not _missed_word.is_empty():
+		cause = MSG_WRONG % _missed_word
+	_challenge_panel.hide()
+	var left := MSG_LIVES_LEFT_ONE if lives_left == 1 else MSG_LIVES_LEFT % lives_left
+	_show_message(MSG_LIFE_LOST % [cause, left])
+	_lives_pill.pivot_offset = _lives_pill.size / 2.0
+	_lives_pill.scale = Vector2.ONE * 1.3
+	var tween := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_lives_pill, "scale", Vector2.ONE, POP_TIME * 2.0)
+
+
+func _on_lives_changed(lives: int) -> void:
+	for i in _hearts.size():
+		_hearts[i].set_meta(&"full", i < lives)
+		_hearts[i].queue_redraw()
+
+
+## Pílula com um coração por vida, embaixo da pílula de palavras.
+func _build_lives() -> void:
+	_lives_pill = PanelContainer.new()
+	_lives_pill.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.NAVY, 40, 10.0))
+	_lives_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_lives_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_lives_pill.offset_top = LIVES_TOP
+	_lives_pill.offset_right = -LIVES_RIGHT
+	_lives_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_lives_pill)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_lives_pill.add_child(row)
+	for i in Lives.MAX_LIVES:
+		var heart := Control.new()
+		heart.custom_minimum_size = HEART_SIZE
+		heart.set_meta(&"full", true)
+		heart.draw.connect(_draw_heart.bind(heart))
+		row.add_child(heart)
+		_hearts.append(heart)
+
+
+## Coração desenhado com dois círculos e um triângulo: cheio = vida que sobra.
+func _draw_heart(heart: Control) -> void:
+	var color := HEART_FULL if heart.get_meta(&"full", true) else HEART_EMPTY
+	var w := heart.size.x
+	var h := heart.size.y
+	var radius := w * 0.26
+	heart.draw_circle(Vector2(w * 0.29, h * 0.33), radius, color)
+	heart.draw_circle(Vector2(w * 0.71, h * 0.33), radius, color)
+	heart.draw_colored_polygon(PackedVector2Array([
+		Vector2(w * 0.05, h * 0.42), Vector2(w * 0.5, h * 0.36), Vector2(w * 0.95, h * 0.42), Vector2(w * 0.5, h * 0.95),
+	]), color)
 
 
 func _show_message(text: String) -> void:

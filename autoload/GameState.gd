@@ -27,8 +27,14 @@ signal spin_power_changed(active: bool)
 signal spin_started
 ## O patinete aguentou uma batida no lugar da Paçoca.
 signal shield_used
+## Mudou o número de vidas da corrida.
+signal lives_changed(lives: int)
+## A Paçoca bateu mas ainda tem vidas: daqui a RESPAWN_DELAY segundos ela volta
+## Lives.RESPAWN_BACK metros antes. reason é a mesma de end_run().
+signal life_lost(reason: String, lives_left: int)
 
-enum State { MENU, RUNNING, PAUSED, GAME_OVER }
+## RESPAWNING: perdeu uma vida e está esperando para voltar um pouco atrás.
+enum State { MENU, RUNNING, PAUSED, GAME_OVER, RESPAWNING }
 
 const START_SPEED := 10.0 ## m/s no início da corrida
 const MAX_SPEED := 25.0 ## teto de velocidade
@@ -44,6 +50,8 @@ const SPIN_POWER_DURATION := 12.0
 const SPIN_ROLL_TIME := 0.5 ## segundos de cada cambalhota
 const SPIN_DASH_FACTOR := 1.6 ## quanto mais rápido ela avança rolando
 const CHALLENGE_BONUS := 50 ## pontos por palavra certa
+const RESPAWN_DELAY := 1.4 ## segundos mostrando a batida antes de voltar a correr
+const RESPAWN_SPEED_FACTOR := 0.85 ## ao voltar depois de perder uma vida, perde 15% da velocidade
 
 var state: State = State.MENU
 var speed: float = START_SPEED
@@ -70,6 +78,15 @@ var _bonus_score := 0
 ## Cenário onde a Paçoca está (PatternGenerator.Biome).
 var biome: int = PatternGenerator.Biome.TOWN
 var _last_meters := 0
+## Vidas da corrida (Lives); acabou a última, acaba a corrida.
+var lives := Lives.new()
+## Metros da largada em que a pista nova começa (0 na corrida nova; depois de
+## perder uma vida, o ponto de volta). O TrackManager monta a pista a partir daqui.
+var track_start: float = 0.0
+## Maior distância já alcançada na corrida: os pontos de distância contam
+## só ela, para refazer o trecho depois de perder uma vida não valer de novo.
+var _best_distance := 0.0
+var _resume := false
 
 var _autostart := false
 ## Loja ou álbum aberto por cima do menu: Espaço e toques não começam a corrida.
@@ -80,6 +97,7 @@ func _process(delta: float) -> void:
 	if state != State.RUNNING:
 		return
 	distance += move_speed() * delta
+	_best_distance = maxf(_best_distance, distance)
 	run_time += delta
 	if int(distance) != _last_meters:
 		_last_meters = int(distance)
@@ -126,9 +144,26 @@ func start_run() -> void:
 ## Recarrega a cena e começa a corrida direto, sem passar pelo menu.
 func restart() -> void:
 	_autostart = true
+	track_start = 0.0
 	biome = PatternGenerator.Biome.TOWN # a cena nova já nasce no calçadão
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+## A cena foi recarregada depois de perder uma vida: a corrida continua.
+func consume_resume() -> bool:
+	var value := _resume
+	_resume = false
+	return value
+
+
+## Volta a correr no ponto de volta, mantendo pontos, biscoitos e palavras.
+func resume_run() -> void:
+	menu_overlay = false
+	_set_state(State.RUNNING)
+	distance_changed.emit(_last_meters)
+	speed_changed.emit(speed)
+	lives_changed.emit(lives.left)
 
 
 func consume_autostart() -> bool:
@@ -269,10 +304,15 @@ func stumble() -> void:
 
 ## reason: "crash" (bateu), "wall" (não virou), "fall" (caiu no canal),
 ## "pit" (caiu num buraco), "wrong" (portão com a grafia errada).
+## Se ainda sobrar vida, a corrida não acaba: a Paçoca volta um pouco atrás.
 func end_run(reason: String = "crash") -> void:
 	if state != State.RUNNING:
 		return
 	last_end_reason = reason
+	if lives.lose():
+		_lose_life(reason)
+		return
+	lives_changed.emit(lives.left)
 	_stop_magnet()
 	_stop_boost()
 	_stop_spin()
@@ -281,6 +321,32 @@ func end_run(reason: String = "crash") -> void:
 	words_record = SaveManager.submit_words(words_right)
 	var is_record := SaveManager.submit_score(score)
 	run_ended.emit(score, is_record, reason)
+
+
+func _lose_life(reason: String) -> void:
+	_stop_magnet()
+	_stop_boost()
+	_stop_spin()
+	challenge = null
+	_set_state(State.RESPAWNING)
+	lives_changed.emit(lives.left)
+	life_lost.emit(reason, lives.left)
+	await get_tree().create_timer(RESPAWN_DELAY).timeout
+	if state == State.RESPAWNING:
+		_respawn()
+
+
+## Recarrega a cena com a pista começando Lives.RESPAWN_BACK metros antes da batida.
+func _respawn() -> void:
+	distance = Lives.respawn_distance(distance)
+	track_start = distance
+	_last_meters = int(distance)
+	speed = maxf(START_SPEED, speed * RESPAWN_SPEED_FACTOR)
+	# a cena nova já nasce no cenário do ponto de volta
+	biome = PatternGenerator.biome_at(track_start)
+	_resume = true
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func toggle_pause() -> void:
@@ -293,6 +359,10 @@ func toggle_pause() -> void:
 func _reset() -> void:
 	speed = START_SPEED
 	distance = 0.0
+	_best_distance = 0.0
+	track_start = 0.0
+	lives.refill()
+	lives_changed.emit(lives.left)
 	coins = 0
 	score = 0
 	run_time = 0.0
@@ -335,7 +405,7 @@ func _stop_magnet() -> void:
 
 
 func _update_score() -> void:
-	var new_score := int(distance) + coins * coin_score() + _bonus_score
+	var new_score := int(_best_distance) + coins * coin_score() + _bonus_score
 	if new_score != score:
 		score = new_score
 		score_changed.emit(score)

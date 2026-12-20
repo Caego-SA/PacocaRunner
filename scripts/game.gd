@@ -1,5 +1,6 @@
 extends Node3D
-## Cena principal: liga a Paçoca à pista, começa a corrida e recomeça depois do fim.
+## Cena principal: liga a Paçoca à pista, começa a corrida, continua depois de
+## perder uma vida e recomeça depois do fim.
 ## A pista, a câmera, a carrocinha e o HUD reagem sozinhos aos sinais do GameState.
 
 const START_DISTANCE := 8.0 ## metros de rua atrás da Paçoca no começo
@@ -11,7 +12,9 @@ const START_DISTANCE := 8.0 ## metros de rua atrás da Paçoca no começo
 func _ready() -> void:
 	_player.segment_entered.connect(_track.on_player_segment_entered)
 	_player.start_on(_track.first_segment(), START_DISTANCE)
-	if GameState.consume_autostart():
+	if GameState.consume_resume():
+		GameState.resume_run()
+	elif GameState.consume_autostart():
 		GameState.start_run()
 	else:
 		GameState.go_to_menu()
