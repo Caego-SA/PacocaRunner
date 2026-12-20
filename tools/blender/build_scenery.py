@@ -77,9 +77,23 @@ SIGN_WOOD = "#8A5A32"
 ARROW_WOOD = "#D9A066"  # seta de madeira clara, para aparecer na sombra da mata
 ARROW_WOOD_LIGHT = "#EDC48A"
 TREE_MAX_SLOPE = 1.2  # tufos de árvore só em encostas mais suaves que isso
-GORGE_PEAK_X = 22.0  # montanhas dos dois lados da cachoeira
+GORGE_PEAK_X = 26.0  # montanhas dos dois lados da cachoeira
 GORGE_HALF = 5.0  # meia largura do vão (a água tem 8 m)
 WATERFALL_TOP = 42.0  # altura de onde a água cai (o Backdrop usa a mesma)
+WATERFALL_STEP = 18.0  # degrau de pedra no meio da queda (o Backdrop usa o mesmo)
+CANOPY_MAX_SLOPE = 8.0  # mata em quase toda encosta (os paredões são peças à parte)
+RIVER_WIDTH = 6.0
+RIVER_END = 44.0  # até onde o rio desce na frente do vale
+MEADOW = (-22.0, 30.0, 11.0)  # prainha de grama do quiosque: x, y, raio
+CLIFF_FACE = "#ABA295"  # rocha clara dos paredões da serra
+CLIFF_FACE_DARK = "#857868"
+CLIFF_FACE_LIGHT = "#CDC4B4"
+CANOPY_DEEP = "#2F6A34"
+CANOPY_MID = "#4F9440"
+CANOPY_LIME = "#9CCB54"
+FOREST_FLOOR_FAR = "#2A5A30"
+MEADOW_GRASS = "#7DBA4A"
+MIST = "#CFE6EE"
 # degradês das copas e das pedras (sombra embaixo, sol em cima)
 LEAF_SHADE = "#3F7F3D"
 LEAF_SUN = "#94C862"
@@ -296,6 +310,20 @@ def _ridge(b, x_range, y_range, cells, peaks, palette, mask=None):
                 cr = rgb(rock)
                 c = [c[i] + (cr[i] - c[i]) * k for i in range(3)] + [1.0]
             loop[b.color] = c
+
+    heights = [[v.co.z for v in row] for row in grid]  # cópia: o bmesh pode mudar depois
+
+    def height(x, y):
+        """Altura da grade já montada (interpolada), para apoiar peças nela."""
+        fi = min(max((x - x0) / (x1 - x0) * nx, 0.0), nx - 1e-6)
+        fj = min(max((y - y0) / (y1 - y0) * ny, 0.0), ny - 1e-6)
+        i, j = int(fi), int(fj)
+        u, v = fi - i, fj - j
+        z00, z10 = heights[j][i], heights[j][i + 1]
+        z01, z11 = heights[j + 1][i], heights[j + 1][i + 1]
+        return (z00 * (1 - u) + z10 * u) * (1 - v) + (z01 * (1 - u) + z11 * u) * v
+
+    b.ridge_height = height
     return verts
 
 
@@ -780,62 +808,202 @@ def forest_gate():
     return b.finish()
 
 
+def _canopy(b, rnd, height, x_range, y_range, spacing, max_height, keep_out, palettes):
+    """Mata fechada cobrindo a serra: tufos baixos e largos apoiados na grade,
+    em vários tons de verde (como copas vistas de longe). `keep_out(x, y)`
+    diz onde não pôr árvore (água, pedra, prainha)."""
+    x0, x1 = x_range
+    y0, y1 = y_range
+    y = y0
+    while y < y1:
+        x = x0 + rnd.uniform(0, spacing)
+        while x < x1:
+            px = x + rnd.uniform(-0.35, 0.35) * spacing
+            py = y + rnd.uniform(-0.35, 0.35) * spacing
+            x += spacing
+            if keep_out(px, py):
+                continue
+            z = height(px, py)
+            if z < -0.5 or z > max_height:
+                continue
+            slope = max(abs(height(px + 2, py) - height(px - 2, py)), abs(height(px, py + 2) - height(px, py - 2))) / 4.0
+            if slope > CANOPY_MAX_SLOPE:
+                continue
+            r = spacing * rnd.uniform(0.62, 0.8)
+            low, high = rnd.choice(palettes)
+            # o centro fica um pouco enterrado: na encosta o tufo nunca boia
+            _leaf_clump(b, (px, py, z - r * 0.2 * min(slope, 1.5)), (r, r, r * 0.75), rnd, low, high, segments=6, rings=4)
+        y += spacing * 0.8
+
+
+def _cliff_face(b, rnd, height, x, z, size):
+    """Paredão de rocha clara aparecendo no meio da mata (frente em +Y), na
+    encosta do morro na altura `z`: anda de frente para trás até achar o chão."""
+    w, d, h = size
+    y = 40.0
+    while y > -40.0 and height(x, y) < z:
+        y -= 0.5
+    y -= d * 0.4  # um pouco para dentro do morro
+    # colunas de rocha em pé, lado a lado, de alturas diferentes
+    count = max(3, int(w / 2.6))
+    for k in range(count):
+        cx = x - w / 2 + (k + 0.5) * w / count + rnd.uniform(-0.4, 0.4)
+        ch = h * rnd.uniform(0.7, 1.0)
+        # coluna de pedra chapada (faces retas, como a rocha da serra)
+        verts = b.box((cx, y + rnd.uniform(-0.5, 0.5), z + ch * 0.15), (w / count * 1.15, d, ch), CLIFF_FACE,
+                      rot=(rnd.uniform(-6, 6), rnd.uniform(-4, 4), rnd.uniform(-12, 12)))
+        _paint_gradient(b, verts, z - ch * 0.35, z + ch * 0.65, CLIFF_FACE_DARK, CLIFF_FACE_LIGHT, top=MOSS,
+                        top_from=0.6, rnd=rnd, jitter=0.05)
+        for f in {f for v in verts for f in v.link_faces}:
+            f.smooth = False
+    return y
+
+
+def _gazebo(b, center):
+    """Quiosque de madeira de telhado octogonal, na prainha ao lado do rio."""
+    cx, cy, cz = center
+    b.cylinder((cx, cy, cz), 3.0, 3.0, 0.4, STONE, segments=8)
+    for k in range(8):
+        a = k * math.pi / 4 + math.pi / 8
+        b.cylinder((cx + math.cos(a) * 2.6, cy + math.sin(a) * 2.6, cz + 0.4), 0.14, 0.14, 2.6, WOOD_DARK, segments=5)
+    b.cylinder((cx, cy, cz + 3.0), 3.6, 0.2, 1.8, ROOF, segments=8)
+
+
+def _cottage(b, center):
+    """Casinha branca de telhado de barro."""
+    cx, cy, cz = center
+    b.box((cx, cy, cz + 1.6), (6.0, 4.5, 3.2), WHITE)
+    b.prism((cx, cy, cz + 3.2), (6.6, 5.2, 1.8), ROOF)
+    b.box((cx + 1.2, cy + 2.26, cz + 1.1), (1.0, 0.05, 2.0), WOOD_DARK)
+    b.box((cx - 1.4, cy + 2.26, cz + 1.8), (1.0, 0.05, 0.9), WINDOW)
+
+
+def _footbridge(b, y, x0, x1):
+    """Pontezinha de madeira com corrimão, atravessando o rio."""
+    b.box(((x0 + x1) / 2, y, 1.2), (x1 - x0, 2.4, 0.3), WOOD)
+    for side in (-1, 1):
+        b.box(((x0 + x1) / 2, y + side * 1.15, 2.1), (x1 - x0, 0.15, 0.15), WOOD_DARK)
+        for k in range(5):
+            x = x0 + (x1 - x0) * k / 4
+            b.box((x, y + side * 1.15, 1.7), (0.18, 0.18, 1.0), WOOD_DARK)
+
+
 def mountains(seed=71):
-    """Serra ao fundo: a cachoeira do Piraí cai de um paredão de pedra no vão
-    entre duas montanhas altas. A frente (+Y) fica virada para a pista. A água
-    em si é desenhada no jogo (Backdrop), na frente do paredão (y = 1,6), entre
-    x = -4 e 4 e de z = 2 até WATERFALL_TOP."""
+    """Vale da Cascata Piraí ao fundo: dois morros cobertos de mata fechada,
+    com paredões de rocha clara aparecendo, e a cachoeira caindo de um paredão
+    no vão entre eles. Embaixo, o poço com espuma vira um rio com pedras que
+    desce para a frente (+Y, virada para a pista), com pontezinha, quiosque e
+    uma casinha branca. A água que cai é desenhada no jogo (Backdrop), na
+    frente do paredão (y = 1,6), de z = 2 até WATERFALL_TOP."""
     rnd = random.Random(seed)
     b = Builder("Mountains")
-    # serra de trás: alta, azulada pela distância, com o pico atrás da cachoeira
-    back = [(0.0, -52.0, 78.0, 42.0, 1.3)]
+    # serra de trás: alta, azulada pela distância
+    back = [(0.0, -58.0, 82.0, 46.0, 1.3)]
     for k in range(7):
         x = -140 + k * 46 + rnd.uniform(-9, 9)
         if abs(x) < 20:
             x += 30
-        back.append((x, rnd.uniform(-75, -45), rnd.uniform(66, 92), rnd.uniform(48, 62), rnd.uniform(0, 6.28)))
+        back.append((x, rnd.uniform(-80, -50), rnd.uniform(66, 92), rnd.uniform(48, 62), rnd.uniform(0, 6.28)))
     _ridge(b, (-175, 175), (-115, -10), (80, 22), back, (MOUNTAIN_FAR_DARK, MOUNTAIN_FAR, MOUNTAIN_FAR_TOP,
                                                          MOUNTAIN_FAR_ROCK, 98.0))
-    # serra da frente: duas montanhas altas, uma de cada lado do vão da
-    # cachoeira, e morros mais baixos indo para os lados
-    front = [(-GORGE_PEAK_X, -6.0, 62.0, 36.0, 0.7), (GORGE_PEAK_X, -7.0, 58.0, 36.0, 2.9)]
+    # morros da frente: largos e arredondados, um de cada lado do vão
+    front = [(-GORGE_PEAK_X, -10.0, 60.0, 46.0, 0.7), (GORGE_PEAK_X, -12.0, 54.0, 44.0, 2.9)]
     for k in range(4):
-        x = (-1 if k % 2 else 1) * (62 + (k // 2) * 40 + rnd.uniform(-6, 6))
-        front.append((x, rnd.uniform(-28, -12), rnd.uniform(36, 50), rnd.uniform(30, 38), rnd.uniform(0, 6.28)))
+        x = (-1 if k % 2 else 1) * (70 + (k // 2) * 42 + rnd.uniform(-6, 6))
+        front.append((x, rnd.uniform(-30, -14), rnd.uniform(34, 46), rnd.uniform(34, 40), rnd.uniform(0, 6.28)))
 
     def gorge(x, y):
-        """Vão entre as duas montanhas, cavado até o chão na frente do paredão."""
-        s = max(0.0, min(1.0, (abs(x) - GORGE_HALF) / 8.0))
+        """Vão entre os dois morros, cavado até o chão na frente do paredão."""
+        s = max(0.0, min(1.0, (abs(x) - GORGE_HALF) / 10.0))
         s = s * s * (3 - 2 * s)
-        behind = max(0.0, min(1.0, (-y - 12.0) / 6.0))
-        return s + (1.0 - s) * behind
+        behind = max(0.0, min(1.0, (-y - 14.0) / 6.0))
+        # na frente os morros descem até o chão do vale, onde corre o rio
+        fade = max(0.0, min(1.0, (36.0 - y) / 26.0))
+        # e nas pontas, para a beirada da grade não virar um paredão visto de lado
+        fade *= max(0.0, min(1.0, (163.0 - abs(x)) / 25.0))
+        return (s + (1.0 - s) * behind) * fade * fade * (3 - 2 * fade)
 
-    _ridge(b, (-165, 165), (-60, 18), (110, 26), front, (MOUNTAIN_DARK, MOUNTAIN, MOUNTAIN_TOP, CLIFF, 60.0),
+    _ridge(b, (-165, 165), (-60, 42), (110, 34), front, (FOREST_FLOOR_FAR, MOUNTAIN_DARK, MOUNTAIN, CANOPY_DEEP, 60.0),
            mask=gorge)
-    _hill_trees(b, rnd, front, gorge, 90, (-150, 150), (-25, 16), FOREST_SHADE, FOREST_SUN, 2.6, 34)
-    # paredão da cachoeira, no fundo do vão: rocha com mata em cima
-    wall = b.box((0, -6, WATERFALL_TOP / 2), (2 * GORGE_HALF + 4, 14, WATERFALL_TOP), CLIFF)
-    _paint_gradient(b, wall, 0, WATERFALL_TOP, ROCK_DARK, CLIFF)
+    height = b.ridge_height
+    # paredões de rocha clara no alto dos morros, como na serra de verdade
+    # (x, altura na encosta, tamanho)
+    cliffs = [(-32, 36, (14, 2.2, 11)), (-15, 24, (8, 2.2, 12)), (17, 26, (9, 2.2, 11)), (34, 32, (12, 2.2, 9)),
+              (-68, 22, (10, 2.2, 7)), (72, 20, (10, 2.2, 6))]
+    cliff_spots = []
+    for x, z, size in cliffs:
+        y = _cliff_face(b, rnd, height, x, z, size)
+        cliff_spots.append((x, y, z, size))
+    # paredão da cachoeira, no fundo do vão
+    wall = b.box((0, -7, WATERFALL_TOP / 2), (2 * GORGE_HALF + 6, 14, WATERFALL_TOP), CLIFF_FACE)
+    _paint_gradient(b, wall, 0, WATERFALL_TOP, CLIFF_FACE_DARK, CLIFF_FACE)
     for f in {f for v in wall for f in v.link_faces}:
         f.smooth = False
-    # blocos de pedra presos nas beiradas do paredão, dos dois lados da água
     for side in (-1, 1):
         for k in range(6):
-            z = 5 + k * (WATERFALL_TOP - 8) / 5 + rnd.uniform(-1.5, 1.5)
-            _rock(b, (side * rnd.uniform(5.2, 6.4), 1.0, z), (2.0, 1.4, 3.2), rnd,
-                  colors=(CLIFF, ROCK_DARK, ROCK), moss=True, detail=2)
-    # mata no alto do paredão, apoiada no topo
+            z = 4 + k * (WATERFALL_TOP - 6) / 5 + rnd.uniform(-1.5, 1.5)
+            _rock(b, (side * rnd.uniform(5.6, 7.2), 0.8, z), (2.4, 1.6, 3.4), rnd,
+                  colors=(CLIFF_FACE, CLIFF_FACE_DARK, CLIFF_FACE_LIGHT), moss=True, detail=2)
+    # degrau no meio da queda: a água bate e abre em espuma
+    _rock(b, (0, 1.6, WATERFALL_STEP), (5.5, 2.0, 1.6), rnd, colors=(CLIFF_FACE, CLIFF_FACE_DARK, CLIFF_FACE_LIGHT),
+          moss=False, detail=2)
+
+    def keep_out(x, y):
+        if abs(x) < GORGE_HALF + 2.5 and y > -14:  # água e paredão
+            return True
+        if y > 2 and abs(x - _river_x(y)) < 8:  # rio
+            return True
+        if math.hypot(x - MEADOW[0], y - MEADOW[1]) < MEADOW[2] + 2:  # prainha
+            return True
+        return any(abs(x - cx) < s[0] * 0.6 and abs(height(x, y) - cz) < s[2] * 0.6 and abs(y - cy) < 10
+                   for cx, cy, cz, s in cliff_spots)
+
+    palettes = [(FOREST_SHADE, FOREST_SUN), (CANOPY_DEEP, CANOPY_MID), (CANOPY_MID, CANOPY_LIME)]
+    _canopy(b, rnd, height, (-165, 165), (-50, 40), 5.5, 70.0, keep_out, palettes)
+    # mata no alto do paredão
     for k in range(5):
-        x = -6 + k * 3 + rnd.uniform(-0.5, 0.5)
-        _leaf_clump(b, (x, rnd.uniform(-9, -3), WATERFALL_TOP + 1.8), (3.6, 3.4, 2.8), rnd,
-                    FOREST_SHADE, FOREST_SUN, segments=8, rings=5)
-    # poço embaixo da cachoeira, com pedras em volta
+        x = -7 + k * 3.5 + rnd.uniform(-0.5, 0.5)
+        _leaf_clump(b, (x, rnd.uniform(-10, -3), WATERFALL_TOP + 1.6), (3.8, 3.6, 2.8), rnd,
+                    *rnd.choice(palettes), segments=6, rings=4)
+    # poço com espuma embaixo da cachoeira
     res = bmesh.ops.create_circle(b.bm, cap_ends=True, segments=20, radius=10)
     b._add(res["verts"], POOL, Matrix.Translation((0, 8, 0.2)))
+    for k in range(7):
+        a = k * math.pi / 6
+        _leaf_clump(b, (math.cos(a) * 4.5, 3.5 + math.sin(a) * 2.5, 1.4), (2.6, 2.2, 1.6), rnd, MIST, FOAM,
+                    segments=6, rings=4)
     for k in range(10):
         a = k * math.pi / 9
         _rock(b, (math.cos(a) * 10, 8 + math.sin(a) * 8, 0.6), (1.8, 1.4, 1.3), rnd, moss=False, detail=2)
+    # rio descendo para a frente, entre pedras, com corredeiras de espuma
+    y = 14.0
+    while y < RIVER_END:
+        x = _river_x(y)
+        b.box((x, y + 1.5, 0.15), (RIVER_WIDTH, 3.4, 0.3), POOL, rot=(0, 0, math.degrees(_river_x(y + 3) - x) * 0.3))
+        for side in (-1, 1):
+            if rnd.random() < 0.8:
+                _rock(b, (x + side * (RIVER_WIDTH / 2 + rnd.uniform(-0.3, 0.8)), y + rnd.uniform(0, 3), 0.4),
+                      (rnd.uniform(1.0, 1.7), 1.2, rnd.uniform(0.8, 1.2)), rnd, moss=True, detail=2)
+        if rnd.random() < 0.45:
+            _rock(b, (x + rnd.uniform(-2, 2), y + 1.5, 0.3), (0.9, 0.8, 0.6), rnd, moss=False, detail=1)
+            _leaf_clump(b, (x + rnd.uniform(-2, 2), y + 2.2, 0.35), (1.6, 0.6, 0.3), rnd, MIST, FOAM,
+                        segments=6, rings=4)
+        y += 3.0
+    # margens de grama, prainha com quiosque e casinha, e a pontezinha
+    for side in (-1, 1):
+        b.box((side * (RIVER_WIDTH / 2 + 7), (14 + RIVER_END) / 2, 0.08), (14, RIVER_END - 14, 0.16), MEADOW_GRASS)
+    res = bmesh.ops.create_circle(b.bm, cap_ends=True, segments=16, radius=MEADOW[2])
+    b._add(res["verts"], MEADOW_GRASS, Matrix.Translation((MEADOW[0], MEADOW[1], 0.2)))
+    _gazebo(b, (MEADOW[0] - 4, MEADOW[1] + 2, 0.2))
+    _cottage(b, (MEADOW[0] + 6, MEADOW[1] - 3, 0.2))
+    by = RIVER_END - 10
+    _footbridge(b, by, _river_x(by) - RIVER_WIDTH / 2 - 1.5, _river_x(by) + RIVER_WIDTH / 2 + 1.5)
     return b.finish()
+
+
+def _river_x(y):
+    """O rio serpenteia um pouco enquanto desce para a frente."""
+    return 3.0 * math.sin((y - 8.0) * 0.12)
 
 
 def main():

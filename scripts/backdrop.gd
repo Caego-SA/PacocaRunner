@@ -20,10 +20,13 @@ const BRIDGE_POSITION := Vector3(95.0, -4.5, -120.0)
 const BRIDGE_YAW := deg_to_rad(70.0)
 const MOUNTAINS_DISTANCE := 175.0
 const MOUNTAINS_SCALE := 1.3
-## Água da cachoeira, na frente do paredão entre as duas montanhas
-## (medidas do build_scenery.py: WATERFALL_TOP = 42, vão de 10 m).
-const WATERFALL_SIZE := Vector2(8.0, 40.0)
-const WATERFALL_CENTER := Vector3(0.0, 22.0, -1.6)
+## Água da cachoeira, na frente do paredão entre os dois morros (medidas do
+## build_scenery.py: WATERFALL_TOP = 42 e o degrau de pedra em WATERFALL_STEP = 18).
+## Duas quedas: a de cima, estreita, até o degrau; a de baixo, mais larga, até o poço.
+const WATERFALL_PARTS: Array[Dictionary] = [
+	{"size": Vector2(7.0, 25.0), "center": Vector3(0.0, 29.5, -1.6)},
+	{"size": Vector2(10.0, 18.0), "center": Vector3(0.0, 10.0, -3.8)},
+]
 ## Chão longe da pista: água no calçadão, mata escura na floresta.
 const FLOOR_COLOR_TOWN := Color(0.235, 0.561, 0.722)
 const FLOOR_COLOR_FOREST := Color(0.18, 0.36, 0.2)
@@ -65,7 +68,8 @@ func _ready() -> void:
 		var direction := Vector3(sin(angle), 0.0, -cos(angle))
 		var mountains_basis := Basis(Vector3.UP, PI - angle).scaled(Vector3.ONE * MOUNTAINS_SCALE)
 		var mountains := _add(_forest, SceneryKit.MOUNTAINS, Transform3D(mountains_basis, direction * MOUNTAINS_DISTANCE + Vector3(0.0, RIVER_LEVEL, 0.0)))
-		mountains.add_child(_make_waterfall())
+		for part in WATERFALL_PARTS:
+			mountains.add_child(_make_waterfall(part.size, part.center))
 
 	_apply_biome(GameState.biome, false)
 	GameState.biome_changed.connect(_apply_biome.bind(true))
@@ -87,9 +91,9 @@ func _add(parent: Node3D, prop: StringName, prop_transform: Transform3D) -> Mesh
 	return instance
 
 
-func _make_waterfall() -> MeshInstance3D:
+func _make_waterfall(size: Vector2, center: Vector3) -> MeshInstance3D:
 	var quad := QuadMesh.new()
-	quad.size = WATERFALL_SIZE
+	quad.size = size
 	var material := ShaderMaterial.new()
 	material.shader = WATERFALL_SHADER
 	var water := MeshInstance3D.new()
@@ -97,7 +101,7 @@ func _make_waterfall() -> MeshInstance3D:
 	water.material_override = material
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# a frente das peças do cenário fica no -Z local; o quad olha para +Z
-	water.transform = Transform3D(Basis(Vector3.UP, PI), WATERFALL_CENTER)
+	water.transform = Transform3D(Basis(Vector3.UP, PI), center)
 	return water
 
 

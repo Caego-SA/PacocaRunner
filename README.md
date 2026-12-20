@@ -30,7 +30,7 @@ Trechos especiais: de vez em quando a rua desce para um canal e a Paçoca segue 
 ## Modelos
 Os modelos são gerados por script no Blender 5.0:
 - `blender -b -P tools/blender/build_pacoca.py` grava `assets/models/pacoca.glb` (malha, esqueleto e animações) e `assets/textures/pacoca_albedo.png` (textura pintada de 1024 px).
-- `blender -b -P tools/blender/build_scenery.py` grava `assets/models/scenery.glb` com as peças do calçadão do rio: cerca, hortênsias, poste com a faixa de Joinville, palmeira, árvore, casas enxaimel, igreja, ponte de treliça e morros; e as da floresta: árvores da mata, araucária, samambaia, pedras com musgo, mata fechada e seta de madeira das curvas, pórtico e a serra com a cachoeira entre duas montanhas.
+- `blender -b -P tools/blender/build_scenery.py` grava `assets/models/scenery.glb` com as peças do calçadão do rio: cerca, hortênsias, poste com a faixa de Joinville, palmeira, árvore, casas enxaimel, igreja, ponte de treliça e morros; e as da floresta: árvores da mata, araucária, samambaia, pedras com musgo, mata fechada e seta de madeira das curvas, pórtico e o vale da Cascata Piraí (morros de mata fechada, paredões de rocha, cachoeira em duas quedas, rio, ponte, quiosque e casinha).
 - `godot --rendering-driver opengl3 -s tools/icons/render_icons.gd` desenha o ícone do jogo e os do Android em `assets/icons/` (precisa de tela).
 - `python tools/audio/build_sounds.py` (Python 3 com numpy e ffmpeg) grava os efeitos em `assets/audio/sfx/` e a música em loop `assets/audio/music/corrida.ogg`, tudo por síntese.
 
