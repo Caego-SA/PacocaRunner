@@ -11,7 +11,7 @@ Infinite runner 3D em cel shading estrelado pela Paçoca, uma bulldog francesa f
 
 Controles: ← → ou A D trocam de faixa e viram nas curvas, ↑ W ou Espaço pulam, ↓ S desliza, Esc pausa. No celular (ou arrastando o mouse): deslize para os lados, para cima ou para baixo.
 
-A pista tem retas, rampas, curvas de 90° (vire no tempo certo, seguindo a seta no muro) e buracos com água (pule). Raspar de lado num obstáculo faz a Paçoca tropeçar e o homem da carrocinha se aproximar; dois tropeços seguidos e ele pega a Paçoca.
+A pista tem retas, rampas, curvas suaves inclinadas (a Paçoca acompanha sozinha), curvas fechadas de 90° (vire no tempo certo, seguindo a seta no muro) e buracos com água (pule). Raspar de lado num obstáculo faz a Paçoca tropeçar e perder um pouco de velocidade.
 
 ## Builds
 O GitHub Actions exporta Web, Linux e Windows a cada push na `main` e em tags `v*`.

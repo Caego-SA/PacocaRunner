@@ -15,7 +15,7 @@ const START_SPEED := 10.0 ## m/s no início da corrida
 const MAX_SPEED := 25.0 ## teto de velocidade
 const ACCELERATION := 0.15 ## m/s ganhos por segundo
 const COIN_SCORE := 10 ## pontos por biscoito
-const STUMBLE_WINDOW := 8.0 ## dois tropeços dentro deste tempo = carrocinha pega
+const STUMBLE_SLOWDOWN := 0.85 ## o tropeço tira 15% da velocidade
 
 var state: State = State.MENU
 var speed: float = START_SPEED
@@ -26,7 +26,6 @@ var run_time: float = 0.0
 var last_end_reason: String = ""
 
 var _autostart := false
-var _last_stumble_time := -INF
 
 
 func _process(delta: float) -> void:
@@ -75,20 +74,14 @@ func add_coin() -> void:
 	_update_score()
 
 
-## Registra um tropeço. Devolve true se foi o segundo dentro da janela
-## (a carrocinha pegou a Paçoca).
-func stumble() -> bool:
-	var caught := time_since_stumble() < STUMBLE_WINDOW
-	_last_stumble_time = run_time
+## Raspão de lado: a Paçoca perde um pouco de velocidade.
+func stumble() -> void:
+	speed = maxf(START_SPEED, speed * STUMBLE_SLOWDOWN)
+	speed_changed.emit(speed)
 	stumbled.emit()
-	return caught
 
 
-func time_since_stumble() -> float:
-	return run_time - _last_stumble_time
-
-
-## reason: "crash" (bateu), "wall" (não virou), "fall" (caiu no buraco), "caught" (carrocinha).
+## reason: "crash" (bateu), "wall" (não virou), "fall" (caiu no buraco).
 func end_run(reason: String = "crash") -> void:
 	if state != State.RUNNING:
 		return
@@ -112,7 +105,6 @@ func _reset() -> void:
 	score = 0
 	run_time = 0.0
 	last_end_reason = ""
-	_last_stumble_time = -INF
 	speed_changed.emit(speed)
 	coins_changed.emit(coins)
 	score_changed.emit(score)

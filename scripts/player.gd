@@ -1,6 +1,7 @@
 extends Node3D
 ## Paçoca: corre pelo caminho da pista, troca de faixa, pula, desliza,
-## vira nas curvas, sobe e desce rampas e pode cair nos buracos.
+## vira nas curvas fechadas, acompanha as curvas suaves inclinando junto,
+## sobe e desce rampas e pode cair nos buracos.
 ## A hitbox detecta obstáculos e biscoitos.
 
 signal segment_entered(segment: TrackSegment)
@@ -21,6 +22,7 @@ const BOB_SPEED := 1.6 ## passadas por metro percorrido
 const TURN_EARLY := 8.0 ## metros antes do centro da curva em que já dá para virar
 const WALL_MARGIN := 0.6 ## distância do muro em que conta a batida
 const YAW_SMOOTH := 12.0 ## suavização do giro na curva
+const ROLL_SMOOTH := 8.0 ## suavização da inclinação lateral
 const FALL_DEATH_DEPTH := 2.0 ## metros abaixo da rua para contar a queda
 const EDGE_TOLERANCE := 0.4 ## degrau máximo ao pousar na borda de um buraco
 const SIDE_HIT_MARGIN := 0.5 ## distância lateral que separa raspão de batida de frente
@@ -36,6 +38,7 @@ var _turn_queued := false
 var _vertical_speed := 0.0
 var _world_y := 0.0
 var _yaw := 0.0
+var _roll := 0.0
 var _slide_timer := 0.0
 var _slide_after_landing := false
 
@@ -55,8 +58,8 @@ func start_on(first: TrackSegment, start_distance: float = 0.0) -> void:
 	distance_on_segment = start_distance
 	lane = 1
 	lateral = 0.0
-	_world_y = first.ground_world_y(start_distance)
-	_yaw = first.global_rotation.y
+	_world_y = first.ground_world_y(start_distance, 0.0)
+	_yaw = first.global_rotation.y + first.path_yaw(start_distance)
 	_apply_transform()
 	segment_entered.emit(segment)
 
@@ -88,7 +91,9 @@ func _physics_process(delta: float) -> void:
 	_update_vertical(delta)
 	if mode == Mode.DEAD:
 		return
-	_yaw = lerp_angle(_yaw, segment.global_rotation.y, minf(1.0, YAW_SMOOTH * delta))
+	var target_yaw := segment.global_rotation.y + segment.path_yaw(distance_on_segment)
+	_yaw = lerp_angle(_yaw, target_yaw, minf(1.0, YAW_SMOOTH * delta))
+	_roll = lerpf(_roll, segment.path_roll(distance_on_segment), minf(1.0, ROLL_SMOOTH * delta))
 	_apply_transform()
 
 
@@ -111,7 +116,7 @@ func _advance_segment() -> bool:
 
 
 func _update_vertical(delta: float) -> void:
-	var ground := segment.ground_world_y(distance_on_segment)
+	var ground := segment.ground_world_y(distance_on_segment, lateral)
 	match mode:
 		Mode.RUNNING, Mode.SLIDING:
 			if is_nan(ground):
@@ -143,7 +148,7 @@ func _update_vertical(delta: float) -> void:
 func _apply_transform() -> void:
 	var point := segment.path_point(distance_on_segment, lateral)
 	global_position = Vector3(point.x, _world_y, point.z)
-	rotation = Vector3(0.0, _yaw, 0.0)
+	rotation = Vector3(0.0, _yaw, _roll)
 
 
 func _steer(direction: int) -> void:
@@ -230,7 +235,7 @@ func _on_area_entered(area: Area3D) -> void:
 	if mode == Mode.DEAD:
 		return
 	if area.is_in_group("obstacles"):
-		var obstacle_x := segment.to_local(area.global_position).x
+		var obstacle_x := PatternGenerator.lane_x(area.lane)
 		if absf(lateral - obstacle_x) > SIDE_HIT_MARGIN and lane != _previous_lane:
 			_stumble()
 		else:
@@ -239,11 +244,10 @@ func _on_area_entered(area: Area3D) -> void:
 		area.collect()
 
 
-## Raspão de lado: volta para a faixa anterior e a carrocinha se aproxima.
+## Raspão de lado: volta para a faixa anterior e perde um pouco de velocidade.
 func _stumble() -> void:
 	lane = _previous_lane
-	if GameState.stumble():
-		_die("caught")
+	GameState.stumble()
 
 
 func _die(reason: String) -> void:

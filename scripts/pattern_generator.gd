@@ -7,7 +7,7 @@ extends RefCounted
 ## (vazia, pulável ou deslizável).
 
 enum Obstacle { NONE, LOW, HIGH, BLOCK, CART }
-enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP }
+enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP, CURVE_LEFT, CURVE_RIGHT }
 
 const LANES := 3
 const LANE_WIDTH := 2.5 ## distância entre os centros das faixas, em metros
@@ -28,15 +28,17 @@ const TWO_ROWS_CHANCE := 0.7
 ## Pesos do sorteio de segmentos da pista.
 const SEGMENT_WEIGHT_STRAIGHT := 0.45
 const SEGMENT_WEIGHT_RAMP := 0.1 ## cada direção
-const SEGMENT_WEIGHT_CORNER := 0.125 ## cada lado
+const SEGMENT_WEIGHT_CORNER := 0.1 ## cada lado
+const SEGMENT_WEIGHT_CURVE := 0.12 ## cada lado
 const SEGMENT_WEIGHT_GAP_MIN := 0.05
 const SEGMENT_WEIGHT_GAP_MAX := 0.15
 const RAMP_RISE := 3.0 ## metros que uma rampa sobe ou desce
 const MIN_HEIGHT := -3.0 ## altura mínima da pista em relação ao início
 const MAX_HEIGHT := 9.0 ## altura máxima da pista em relação ao início
-## A soma das curvas (esquerda -1, direita +1) fica entre -1 e 1.
-## Assim a pista nunca volta na direção de onde veio e não se cruza.
-const MAX_NET_TURN := 1
+## Curvas medidas em passos de 45°: a curva fechada (90°) vale 2 passos e a
+## suave (45°) vale 1. A soma fica entre -2 e 2 (no máximo 90° para cada
+## lado da direção inicial), então a pista nunca volta e não se cruza.
+const MAX_NET_TURN := 2
 
 var rng := RandomNumberGenerator.new()
 
@@ -59,12 +61,20 @@ static func is_passable(row: Array[int]) -> bool:
 	return false
 
 
+## Lado da curva: -1 esquerda, 1 direita, 0 sem curva.
 static func segment_turn(kind: int) -> int:
-	if kind == Segment.CORNER_LEFT:
+	if kind == Segment.CORNER_LEFT or kind == Segment.CURVE_LEFT:
 		return -1
-	if kind == Segment.CORNER_RIGHT:
+	if kind == Segment.CORNER_RIGHT or kind == Segment.CURVE_RIGHT:
 		return 1
 	return 0
+
+
+## Quanto o segmento gira a pista, em passos de 45° (negativo = esquerda).
+static func segment_turn_steps(kind: int) -> int:
+	if is_corner(kind):
+		return segment_turn(kind) * 2
+	return segment_turn(kind)
 
 
 static func segment_rise(kind: int) -> float:
@@ -79,8 +89,13 @@ static func is_corner(kind: int) -> bool:
 	return kind == Segment.CORNER_LEFT or kind == Segment.CORNER_RIGHT
 
 
+static func is_curve(kind: int) -> bool:
+	return kind == Segment.CURVE_LEFT or kind == Segment.CURVE_RIGHT
+
+
 ## Sorteia o próximo segmento da pista respeitando as regras:
-## depois de curva vem reta; buraco só depois de reta; altura e curvas limitadas.
+## depois de curva fechada vem reta; buraco só depois de reta; altura e curvas limitadas.
+## net_turn é a soma de segment_turn_steps() dos segmentos anteriores.
 func next_segment_kind(previous: int, net_turn: int, height: float, difficulty: float) -> int:
 	if is_corner(previous):
 		return Segment.STRAIGHT
@@ -93,12 +108,10 @@ func next_segment_kind(previous: int, net_turn: int, height: float, difficulty: 
 	if height - RAMP_RISE >= MIN_HEIGHT:
 		kinds.append(Segment.RAMP_DOWN)
 		weights.append(SEGMENT_WEIGHT_RAMP)
-	if net_turn > -MAX_NET_TURN:
-		kinds.append(Segment.CORNER_LEFT)
-		weights.append(SEGMENT_WEIGHT_CORNER)
-	if net_turn < MAX_NET_TURN:
-		kinds.append(Segment.CORNER_RIGHT)
-		weights.append(SEGMENT_WEIGHT_CORNER)
+	for kind in [Segment.CORNER_LEFT, Segment.CORNER_RIGHT, Segment.CURVE_LEFT, Segment.CURVE_RIGHT]:
+		if absi(net_turn + segment_turn_steps(kind)) <= MAX_NET_TURN:
+			kinds.append(kind)
+			weights.append(SEGMENT_WEIGHT_CORNER if is_corner(kind) else SEGMENT_WEIGHT_CURVE)
 	if previous == Segment.STRAIGHT:
 		kinds.append(Segment.GAP)
 		weights.append(lerpf(SEGMENT_WEIGHT_GAP_MIN, SEGMENT_WEIGHT_GAP_MAX, difficulty))
@@ -120,7 +133,8 @@ func rows_for_chunk(difficulty: float) -> int:
 
 
 ## Sorteia uma fileira: um tipo de Obstacle por faixa.
-func make_row(difficulty: float) -> Array[int]:
+## Com allow_cart = false (curvas suaves), o carrinho vira bloco.
+func make_row(difficulty: float, allow_cart: bool = true) -> Array[int]:
 	difficulty = clampf(difficulty, 0.0, 1.0)
 	var row: Array[int] = []
 	row.resize(LANES)
@@ -137,6 +151,11 @@ func make_row(difficulty: float) -> Array[int]:
 	_shuffle(lanes)
 	for i in count:
 		row[lanes[i]] = _pick_kind(difficulty)
+
+	if not allow_cart:
+		for lane in LANES:
+			if row[lane] == Obstacle.CART:
+				row[lane] = Obstacle.BLOCK
 
 	# Com as 3 faixas ocupadas, garante uma saída pulável ou deslizável.
 	if not is_passable(row):

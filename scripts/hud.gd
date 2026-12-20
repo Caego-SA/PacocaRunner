@@ -9,7 +9,6 @@ const END_REASONS := {
 	"crash": "A Paçoca bateu!",
 	"wall": "Faltou virar na curva!",
 	"fall": "A Paçoca caiu no canal!",
-	"caught": "A carrocinha pegou a Paçoca!",
 }
 
 @onready var _score_label: Label = $ScoreLabel

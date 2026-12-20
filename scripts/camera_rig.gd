@@ -10,6 +10,8 @@ const LOOK_HEIGHT := 0.8
 const LOOK_AHEAD := 4.0 ## metros à frente da Paçoca
 const YAW_SMOOTH := 6.0
 const HEIGHT_SMOOTH := 4.0
+const ROLL_FACTOR := 0.6 ## quanto da inclinação da pista a câmera acompanha
+const ROLL_SMOOTH := 5.0
 const BASE_FOV := 70.0
 const MAX_FOV := 80.0
 const SHAKE_TIME := 0.35
@@ -18,6 +20,7 @@ const STUMBLE_SHAKE := 0.12
 
 var _yaw := 0.0
 var _height := 0.0
+var _roll := 0.0
 var _shake_left := 0.0
 var _shake_strength := SHAKE_STRENGTH
 var _initialized := false
@@ -43,6 +46,8 @@ func _process(delta: float) -> void:
 	var anchor := Vector3(target_position.x, _height, target_position.z)
 	global_position = anchor + facing * Vector3(0.0, HEIGHT, DISTANCE)
 	look_at(anchor + facing * Vector3(0.0, LOOK_HEIGHT, -LOOK_AHEAD))
+	_roll = lerpf(_roll, target.rotation.z * ROLL_FACTOR, minf(1.0, ROLL_SMOOTH * delta))
+	rotate_object_local(Vector3.BACK, _roll)
 	fov = lerpf(BASE_FOV, MAX_FOV, GameState.difficulty())
 
 	if _shake_left > 0.0:

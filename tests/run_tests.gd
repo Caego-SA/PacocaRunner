@@ -20,6 +20,7 @@ func _init() -> void:
 	test_track_never_turns_back()
 	test_height_stays_in_bounds()
 	test_gap_only_after_straight()
+	test_no_cart_when_disallowed()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -92,7 +93,7 @@ func _simulate_track(seed_value: int, steps: int, difficulty: float) -> Array[in
 	var height := 0.0
 	for i in steps:
 		var kind := gen.next_segment_kind(previous, net_turn, height, difficulty)
-		net_turn += Generator.segment_turn(kind)
+		net_turn += Generator.segment_turn_steps(kind)
 		height += Generator.segment_rise(kind)
 		kinds.append(kind)
 		previous = kind
@@ -110,12 +111,16 @@ func test_track_never_turns_back() -> void:
 	for seed_value in range(1, 11):
 		var net_turn := 0
 		var corners := 0
+		var curves := 0
 		for kind in _simulate_track(seed_value, 2000, 1.0):
-			net_turn += Generator.segment_turn(kind)
+			net_turn += Generator.segment_turn_steps(kind)
 			if Generator.is_corner(kind):
 				corners += 1
+			if Generator.is_curve(kind):
+				curves += 1
 			check(absi(net_turn) <= Generator.MAX_NET_TURN, "soma de curvas %d" % net_turn)
-		check(corners > 100, "poucas curvas sorteadas (%d)" % corners)
+		check(corners > 100, "poucas curvas fechadas sorteadas (%d)" % corners)
+		check(curves > 100, "poucas curvas suaves sorteadas (%d)" % curves)
 
 
 func test_height_stays_in_bounds() -> void:
@@ -134,3 +139,11 @@ func test_gap_only_after_straight() -> void:
 			gaps += 1
 			check(kinds[i - 1] == Generator.Segment.STRAIGHT, "buraco depois de %d" % kinds[i - 1])
 	check(gaps > 50, "poucos buracos sorteados (%d)" % gaps)
+
+
+func test_no_cart_when_disallowed() -> void:
+	var gen := Generator.new(21)
+	for i in 1000:
+		var row := gen.make_row(1.0, false)
+		check(not row.has(Generator.Obstacle.CART), "carrinho numa curva suave")
+		check(Generator.is_passable(row), "fileira sem saída na curva %s" % [row])

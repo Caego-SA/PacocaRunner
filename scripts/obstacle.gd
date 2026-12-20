@@ -22,13 +22,15 @@ const CART_SPEED := 5.0 ## m/s a mais que a pista
 const HIT_FORGIVENESS := 0.85
 
 var kind: int = PatternGenerator.Obstacle.BLOCK
+var lane := 1
 
 @onready var _mesh: MeshInstance3D = $Mesh
 @onready var _shape: CollisionShape3D = $Shape
 
 
-func setup(new_kind: int) -> void:
+func setup(new_kind: int, new_lane: int) -> void:
 	kind = new_kind
+	lane = new_lane
 	var size := SIZE_BLOCK
 	var bottom := 0.0
 	var material: Material = MAT_BLOCK
