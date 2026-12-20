@@ -15,6 +15,7 @@ const ROLL_SMOOTH := 5.0
 const BASE_FOV := 66.0
 const MAX_FOV := 74.0
 const BOOST_FOV := 12.0 ## a tela abre com a supervelocidade da cenoura
+const ROLL_FOV := 6.0 ## e um pouco na cambalhota do super giro
 const FOV_SMOOTH := 4.0
 const LIFT_SMOOTH := 2.5 ## subida da câmera na tirolesa
 const SHAKE_TIME := 0.35
@@ -57,6 +58,8 @@ func _process(delta: float) -> void:
 	var target_fov := lerpf(BASE_FOV, MAX_FOV, GameState.difficulty())
 	if GameState.is_boost_active():
 		target_fov += BOOST_FOV
+	if GameState.is_rolling():
+		target_fov += ROLL_FOV
 	fov = lerpf(fov, target_fov, minf(1.0, FOV_SMOOTH * delta))
 
 	if _shake_left > 0.0:

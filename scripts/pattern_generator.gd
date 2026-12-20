@@ -50,6 +50,9 @@ const MAX_NET_TURN := 2
 ## Cenoura (supervelocidade): no máximo uma a cada CARROT_MIN_GAP trechos com itens.
 const CARROT_MIN_GAP := 8
 const CARROT_CHANCE := 0.12
+## Maçã (super giro): no máximo uma a cada APPLE_MIN_GAP trechos com itens.
+const APPLE_MIN_GAP := 7
+const APPLE_CHANCE := 0.14
 ## Ímã de petiscos: no máximo um a cada MAGNET_MIN_GAP trechos com itens.
 const MAGNET_MIN_GAP := 6
 const MAGNET_CHANCE := 0.15 ## chance por trecho depois do intervalo mínimo
@@ -69,6 +72,7 @@ var rng := RandomNumberGenerator.new()
 
 var _chunks_since_magnet := 0
 var _chunks_since_carrot := 0
+var _chunks_since_apple := 0
 var _chunks_since_special := 0
 var _chunks_since_challenge := CHALLENGE_MIN_GAP - CHALLENGE_FIRST_GAP
 
@@ -220,6 +224,16 @@ func roll_carrot() -> bool:
 		return false
 	if rng.randf() < CARROT_CHANCE:
 		_chunks_since_carrot = 0
+		return true
+	return false
+
+
+func roll_apple() -> bool:
+	_chunks_since_apple += 1
+	if _chunks_since_apple < APPLE_MIN_GAP:
+		return false
+	if rng.randf() < APPLE_CHANCE:
+		_chunks_since_apple = 0
 		return true
 	return false
 

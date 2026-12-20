@@ -2,6 +2,8 @@ extends Node3D
 ## Paçoca: corre pelo caminho da pista, troca de faixa, pula, desliza,
 ## vira nas curvas fechadas, acompanha as curvas suaves inclinando junto,
 ## sobe e desce rampas e pode cair nos buracos.
+## Com o super giro da maçã, cada toque faz uma cambalhota rápida para frente
+## que destrói o obstáculo em que ela encostar.
 ## A hitbox detecta obstáculos, biscoitos e o ímã; com o ímã ligado, o
 ## campo do ímã puxa os biscoitos próximos.
 
@@ -37,6 +39,12 @@ const PIT_FALL_TIME := 0.35
 const JUMP_PITCH_VARIATION := 0.05 ## variação do tom do som de pulo
 const LANE_PITCH_VARIATION := 0.08
 const HEAD_BONE := "head"
+## Cambalhota do super giro: voltas completas para frente, girando em torno
+## do meio do corpo, encolhida na pose do pulo.
+const ROLL_TURNS := 2.0
+const ROLL_PIVOT_HEIGHT := 0.45
+const ROLL_POSE := 0.35
+const ROLL_SQUASH := Vector3(1.0, 0.85, 0.9) ## vira uma bolinha enquanto rola
 ## Altura da roldana acima dos pés, na tirolesa (o cabo fica aí).
 const ZIPLINE_GRIP := TrackSegment.ZIPLINE_HANG
 ## Na tirolesa a Paçoca fica no meio do pulo (patas encolhidas), parada.
@@ -58,6 +66,8 @@ var _yaw := 0.0
 var _roll := 0.0
 var _slide_timer := 0.0
 var _slide_after_landing := false
+var _rolling := false
+var _lean := 0.0
 
 @onready var _visual: Node3D = $Visual
 @onready var _animation: AnimationPlayer = $Visual/Model/AnimationPlayer
@@ -111,6 +121,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_steer(1)
 	elif _riding != &"":
 		return # no barquinho e na tirolesa só dá para trocar de faixa
+	elif event.is_action_pressed("spin"):
+		_start_roll()
 	elif event.is_action_pressed("jump"):
 		_jump()
 	elif event.is_action_pressed("slide"):
@@ -127,11 +139,14 @@ func _physics_process(delta: float) -> void:
 
 	var target_x := PatternGenerator.lane_x(lane)
 	lateral = lerpf(lateral, target_x, minf(1.0, LANE_CHANGE_SPEED * delta))
-	_visual.rotation.z = (lateral - target_x) * LEAN_AMOUNT
+	_lean = (lateral - target_x) * LEAN_AMOUNT
+	if not _rolling:
+		_visual.rotation.z = _lean
 	_update_vertical(delta)
 	if mode == Mode.DEAD:
 		return
 	_update_ride()
+	_update_roll()
 	var target_yaw := segment.global_rotation.y + segment.path_yaw(distance_on_segment)
 	_yaw = lerp_angle(_yaw, target_yaw, minf(1.0, YAW_SMOOTH * delta))
 	_roll = lerpf(_roll, segment.path_roll(distance_on_segment), minf(1.0, ROLL_SMOOTH * delta))
@@ -257,7 +272,7 @@ func _land(ground: float) -> void:
 	if _slide_after_landing:
 		_slide_after_landing = false
 		_start_slide()
-	else:
+	elif not _rolling: # rolando, ela continua encolhida até a cambalhota acabar
 		_play(ANIM_RUN)
 
 
@@ -287,6 +302,9 @@ func _on_area_entered(area: Area3D) -> void:
 		return
 	if GameState.is_boost_active() and (area.is_in_group("obstacles") or area.is_in_group("gates")):
 		_boost_through(area)
+	elif _rolling and area.is_in_group("obstacles"):
+		# a cambalhota do super giro destrói o obstáculo (o buraco ela passa rolando)
+		_boost_through(area)
 	elif area.is_in_group("obstacles"):
 		var obstacle_x := PatternGenerator.lane_x(area.lane)
 		if absf(lateral - obstacle_x) > SIDE_HIT_MARGIN and lane != _previous_lane:
@@ -310,6 +328,8 @@ func _on_area_entered(area: Area3D) -> void:
 	elif area.is_in_group("magnets") and area.has_method("collect"):
 		area.collect()
 	elif area.is_in_group("carrots") and area.has_method("collect"):
+		area.collect()
+	elif area.is_in_group("apples") and area.has_method("collect"):
 		area.collect()
 
 
@@ -338,7 +358,51 @@ func _stumble() -> void:
 	GameState.stumble()
 
 
+## Toque com o super giro ligado: começa a cambalhota (o GameState decide se pode).
+func _start_roll() -> void:
+	if not GameState.start_roll():
+		return
+	_rolling = true
+	if mode == Mode.SLIDING:
+		_end_slide()
+	_play(ANIM_JUMP)
+	_animation.seek(_animation.current_animation_length * ROLL_POSE, true)
+	_animation.speed_scale = 0.0
+
+
+## Gira o corpo para frente enquanto a cambalhota dura e desfaz no fim.
+func _update_roll() -> void:
+	if not _rolling:
+		return
+	if not GameState.is_rolling() or _riding != &"":
+		_end_roll()
+		return
+	var t := GameState.roll_progress()
+	# começa e termina mais devagar, para emendar com a corrida
+	var angle := -TAU * ROLL_TURNS * smoothstep(0.0, 1.0, t)
+	var pivot := Vector3(0.0, ROLL_PIVOT_HEIGHT, 0.0)
+	var squash := Vector3.ONE.lerp(ROLL_SQUASH, sin(t * PI))
+	var spin := Basis(Vector3.RIGHT, angle) * Basis.from_scale(squash)
+	_visual.basis = Basis(Vector3.BACK, _lean) * spin
+	_visual.position = pivot - _visual.basis * pivot
+
+
+func _end_roll() -> void:
+	_rolling = false
+	_reset_visual()
+	if mode == Mode.RUNNING:
+		_play(ANIM_RUN)
+	elif mode == Mode.AIR:
+		_play(ANIM_JUMP)
+
+
+func _reset_visual() -> void:
+	_visual.transform = Transform3D.IDENTITY
+
+
 func _die(reason: String) -> void:
+	_rolling = false
+	_reset_visual()
 	mode = Mode.DEAD
 	_play(ANIM_CRASH)
 	_visual.rotation.z = PI / 2.0 # tomba de lado
@@ -348,6 +412,8 @@ func _die(reason: String) -> void:
 
 ## Pisou no buraco: some para dentro dele antes de acabar a corrida.
 func _fall_into_pit() -> void:
+	_rolling = false
+	_reset_visual()
 	mode = Mode.DEAD
 	_play(ANIM_CRASH)
 	var tween := create_tween()

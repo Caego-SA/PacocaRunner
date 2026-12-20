@@ -1,6 +1,6 @@
 extends Node
 ## Toca os efeitos sonoros e a música. Reage aos sinais do GameState
-## (biscoitos, ímã, tropeço, desafio de ortografia, batida, estado); a Paçoca chama play() para
+## (biscoitos, ímã, cenoura, maçã e cambalhota, tropeço, desafio de ortografia, batida, estado); a Paçoca chama play() para
 ## pulo, deslize e troca de faixa. Os sons saem de tools/audio/build_sounds.py.
 
 const SFX_PLAYERS := 8
@@ -20,6 +20,8 @@ const SFX := {
 	&"wrong": preload("res://assets/audio/sfx/wrong.wav"),
 	&"boost": preload("res://assets/audio/sfx/boost.wav"),
 	&"smash": preload("res://assets/audio/sfx/smash.wav"),
+	&"apple": preload("res://assets/audio/sfx/apple.wav"),
+	&"spin": preload("res://assets/audio/sfx/spin.wav"),
 }
 ## Em loop: o .import da música liga a repetição.
 const MUSIC_RUN := preload("res://assets/audio/music/corrida.ogg")
@@ -38,6 +40,7 @@ const VOICE_VOLUME := 100
 const VOICE_PITCH := 1.1
 const VOICE_RATE := 0.85
 const RECORD_DELAY := 0.7 ## segundos entre a batida e a fanfarra de recorde
+const SPIN_PITCH_VARIATION := 0.06
 const MIN_LEVEL := 0.001 ## volume mínimo da música (evita -inf dB)
 
 ## Sem placa de som (testes, CI) o Godot usa um driver vazio que nunca
@@ -63,6 +66,8 @@ func _ready() -> void:
 	GameState.magnet_changed.connect(_on_magnet_changed)
 	GameState.stumbled.connect(play.bind(&"stumble", 0.0))
 	GameState.boost_changed.connect(_on_boost_changed)
+	GameState.spin_power_changed.connect(_on_spin_power_changed)
+	GameState.spin_started.connect(play.bind(&"spin", SPIN_PITCH_VARIATION))
 	GameState.challenge_shown.connect(_on_challenge_shown)
 	GameState.challenge_answered.connect(_on_challenge_answered)
 	GameState.run_ended.connect(_on_run_ended)
@@ -181,3 +186,10 @@ func _on_challenge_answered(_challenge: WordBank.Challenge, correct: bool) -> vo
 
 func _on_boost_changed(active: bool) -> void:
 	play(&"boost" if active else &"magnet_end")
+
+
+func _on_spin_power_changed(active: bool) -> void:
+	if active:
+		play(&"apple")
+	elif GameState.state == GameState.State.RUNNING:
+		play(&"magnet_end")
