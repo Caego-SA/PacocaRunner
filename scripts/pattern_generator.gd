@@ -14,10 +14,12 @@ enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP, CUR
 const LANES := 3
 ## Cenários: o calçadão do rio no começo, depois de FOREST_DISTANCE metros a
 ## estrada de terra na floresta até a cachoeira do Piraí e, quando a floresta
-## acaba (CITY_DISTANCE), o centro da cidade à noite, cheio de prédios.
-enum Biome { TOWN, FOREST, CITY }
+## acaba (CITY_DISTANCE), o centro da cidade à noite, cheio de prédios. Depois
+## do centro (RAIN_DISTANCE), de volta ao calçadão do rio, só que com chuva.
+enum Biome { TOWN, FOREST, CITY, TOWN_RAIN }
 const FOREST_DISTANCE := 800.0
 const CITY_DISTANCE := 1600.0
+const RAIN_DISTANCE := 2400.0
 const LANE_WIDTH := 2.5 ## distância entre os centros das faixas, em metros
 
 ## Pesos do sorteio de cada tipo. O carrinho só aparece com dificuldade.
@@ -118,8 +120,20 @@ static func segment_turn_steps(kind: int) -> int:
 	return segment_turn(kind)
 
 
+## Peças e pista de um cenário: o calçadão com chuva usa as do calçadão.
+static func scenery_of(biome: int) -> int:
+	return Biome.TOWN if biome == Biome.TOWN_RAIN else biome
+
+
+## O cenário tem chuva (céu nublado, rua molhada, pingos na tela)?
+static func is_rainy(biome: int) -> bool:
+	return biome == Biome.TOWN_RAIN
+
+
 ## Cenário de um trecho que começa a `distance` metros da largada.
 static func biome_at(distance: float) -> int:
+	if distance >= RAIN_DISTANCE:
+		return Biome.TOWN_RAIN
 	if distance >= CITY_DISTANCE:
 		return Biome.CITY
 	return Biome.FOREST if distance >= FOREST_DISTANCE else Biome.TOWN

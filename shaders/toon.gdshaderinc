@@ -31,6 +31,12 @@ global uniform float night_amount;
 uniform vec4 night_sky_color : source_color = vec4(0.36, 0.42, 0.78, 1.0);
 uniform vec4 night_ground_color : source_color = vec4(0.42, 0.36, 0.5, 1.0);
 uniform float night_ambient : hint_range(0.0, 1.0) = 0.75; // quanto da luz ambiente sobra à noite
+// Chuva (calçadão molhado): 0 seco, 1 chovendo. Global, como o night_amount.
+// O que olha para cima escurece um pouco e ganha um reflexo largo de chão molhado.
+global uniform float rain_amount;
+uniform float wet_darken : hint_range(0.0, 1.0) = 0.22;
+uniform float wet_specular : hint_range(0.0, 1.0) = 0.35;
+uniform float wet_specular_size : hint_range(1.0, 256.0) = 12.0;
 // Brilho próprio (janelas, postes, letreiros): vem do alfa da cor dos
 // vértices, invertido (alfa 1 = sem brilho), como o build_scenery.py pinta.
 uniform float glow_strength : hint_range(0.0, 8.0) = 2.4;
@@ -165,6 +171,11 @@ void fragment() {
 	base = mix(base, haze_color.rgb, far_t * haze_amount);
 #endif
 
+	// molhado: só nas faces viradas para cima (rua, calçada, telhados)
+	vec3 up_normal = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	float wet = rain_amount * smoothstep(0.5, 0.9, up_normal.y);
+	base *= 1.0 - wet_darken * wet;
+
 	ALBEDO = base;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
@@ -188,6 +199,10 @@ void light() {
 	vec3 half_vector = normalize(LIGHT + VIEW);
 	float spec = pow(max(dot(NORMAL, half_vector), 0.0), specular_size);
 	spec = smoothstep(0.3, 0.7, spec) * specular_amount * lit;
+	// reflexo largo do chão molhado
+	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+	float wet_spec = pow(max(dot(NORMAL, half_vector), 0.0), wet_specular_size);
+	spec += smoothstep(0.2, 0.8, wet_spec) * wet_specular * rain_amount * smoothstep(0.5, 0.9, up) * ATTENUATION;
 
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float rim_mask = smoothstep(1.0 - rim_width, 1.0, rim) * smoothstep(0.0, 0.4, ndotl + 0.2) * ATTENUATION;

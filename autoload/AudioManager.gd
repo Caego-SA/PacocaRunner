@@ -25,6 +25,10 @@ const SFX := {
 }
 ## Em loop: o .import da música liga a repetição.
 const MUSIC_RUN := preload("res://assets/audio/music/corrida.ogg")
+## Barulho de chuva em loop no calçadão com chuva (o .import liga a repetição).
+const AMBIENCE_RAIN := preload("res://assets/audio/ambience/chuva.ogg")
+const RAIN_DB := -6.0 ## a chuva fica um pouco abaixo dos efeitos
+const RAIN_FADE_TIME := 2.5 ## segundos para a chuva entrar ou sair
 ## Volume da música fora da corrida (menu, pausa, fim), em dB a menos.
 const MUSIC_QUIET_DB := -8.0
 const MUSIC_FADE_TIME := 0.6 ## segundos para a música subir ou descer
@@ -49,6 +53,9 @@ var _silent := AudioServer.get_driver_name() == "Dummy"
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _music: AudioStreamPlayer
 var _music_tween: Tween
+var _rain: AudioStreamPlayer
+var _rain_tween: Tween
+var _raining := false
 var _last_coins := 0
 var _coin_streak := 0
 var _last_coin_time := -10.0
@@ -62,6 +69,10 @@ func _ready() -> void:
 		_sfx_pool.append(player)
 	_music = AudioStreamPlayer.new()
 	add_child(_music)
+	_rain = AudioStreamPlayer.new()
+	_rain.stream = AMBIENCE_RAIN
+	add_child(_rain)
+	GameState.biome_changed.connect(_on_biome_changed)
 	GameState.coins_changed.connect(_on_coins_changed)
 	GameState.magnet_changed.connect(_on_magnet_changed)
 	GameState.stumbled.connect(play.bind(&"stumble", 0.0))
@@ -117,8 +128,37 @@ func _on_audio_options_changed() -> void:
 		_music_tween.kill()
 	_music.volume_db = _music_db(GameState.state != GameState.State.RUNNING)
 	_music.stream_paused = SaveManager.effective_volume(SaveManager.Channel.MUSIC) <= 0.0
+	if _raining:
+		_rain.volume_db = _rain_db()
 	if SaveManager.is_muted(SaveManager.Channel.VOICE):
 		DisplayServer.tts_stop()
+
+
+## Volume da chuva: segue o volume dos sons do jogo.
+func _rain_db() -> float:
+	var level := maxf(SaveManager.effective_volume(SaveManager.Channel.SFX), MIN_LEVEL)
+	return linear_to_db(level) + RAIN_DB
+
+
+## Chuva começa ou para aos poucos quando o cenário troca.
+func _on_biome_changed(biome: int) -> void:
+	if _silent:
+		return
+	var rainy := PatternGenerator.is_rainy(biome)
+	if rainy == _raining:
+		return
+	_raining = rainy
+	if _rain_tween:
+		_rain_tween.kill()
+	_rain_tween = create_tween()
+	if rainy:
+		if not _rain.playing:
+			_rain.volume_db = linear_to_db(MIN_LEVEL)
+			_rain.play()
+		_rain_tween.tween_property(_rain, "volume_db", _rain_db(), RAIN_FADE_TIME)
+	else:
+		_rain_tween.tween_property(_rain, "volume_db", linear_to_db(MIN_LEVEL), RAIN_FADE_TIME)
+		_rain_tween.tween_callback(_rain.stop)
 
 
 func _fade_music(quiet: bool) -> void:
