@@ -12,6 +12,13 @@ var _target: Node3D
 var _attract_speed := 0.0
 
 @onready var _pivot: Node3D = $Pivot
+@onready var _mesh: MeshInstance3D = $Pivot/Mesh
+
+
+func _ready() -> void:
+	# biscoito dourado com patinha em relevo, do build_scenery.py
+	_mesh.mesh = SceneryKit.mesh(SceneryKit.COIN)
+	_mesh.material_override = SceneryKit.MATERIAL_PROP
 
 
 func _process(delta: float) -> void:
