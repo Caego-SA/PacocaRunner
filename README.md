@@ -1,3 +1,20 @@
 # Paçoca Run
 
 Infinite runner 3D em cel shading estrelado pela Paçoca, uma bulldog francesa fulva. Feito em Godot 4.8.
+
+![Placeholder da Fase 0 com sombreamento toon e contorno](docs/fase0.png)
+
+## Como rodar
+1. Instale o [Godot 4.8](https://godotengine.org/download) (versão padrão, não a .NET).
+2. Clone o repositório e abra `project.godot` no Godot.
+3. Aperte F5.
+
+Controles: ← → ou A D trocam de faixa, ↑ W ou Espaço pulam, ↓ S desliza, Esc pausa.
+
+## Builds
+O GitHub Actions exporta Web, Linux e Windows a cada push na `main` e em tags `v*`.
+- A versão Web é publicada no GitHub Pages do repositório.
+- Os executáveis ficam nos artefatos de cada execução, na aba Actions.
+
+## Estrutura e regras
+Veja [CLAUDE.md](CLAUDE.md). Assets de terceiros estão em [CREDITS.md](CREDITS.md).
