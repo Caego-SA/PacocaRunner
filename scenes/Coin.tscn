@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/coin.gd" id="1_coin"]
+[ext_resource type="Material" path="res://materials/toon_coin.tres" id="2_mat"]
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_coin"]
+top_radius = 0.3
+bottom_radius = 0.3
+height = 0.1
+radial_segments = 16
+rings = 1
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_coin"]
+radius = 0.45
+
+[node name="Coin" type="Area3D" groups=["coins"]]
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+script = ExtResource("1_coin")
+
+[node name="Pivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Pivot"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+mesh = SubResource("CylinderMesh_coin")
+surface_material_override/0 = ExtResource("2_mat")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("SphereShape3D_coin")

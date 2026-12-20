@@ -13,3 +13,6 @@ Thumbs.db
 # Arquivos de backup do Blender
 *.blend1
 *.blend2
+
+# Ferramentas locais de teste (bots)
+/_dev/

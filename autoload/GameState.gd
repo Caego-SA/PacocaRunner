@@ -6,7 +6,8 @@ signal state_changed(new_state: State)
 signal score_changed(score: int)
 signal coins_changed(coins: int)
 signal speed_changed(speed: float)
-signal run_ended(final_score: int)
+signal run_ended(final_score: int, is_record: bool, reason: String)
+signal stumbled
 
 enum State { MENU, RUNNING, PAUSED, GAME_OVER }
 
@@ -14,18 +15,24 @@ const START_SPEED := 10.0 ## m/s no início da corrida
 const MAX_SPEED := 25.0 ## teto de velocidade
 const ACCELERATION := 0.15 ## m/s ganhos por segundo
 const COIN_SCORE := 10 ## pontos por biscoito
+const STUMBLE_SLOWDOWN := 0.85 ## o tropeço tira 15% da velocidade
 
 var state: State = State.MENU
 var speed: float = START_SPEED
 var distance: float = 0.0
 var coins: int = 0
 var score: int = 0
+var run_time: float = 0.0
+var last_end_reason: String = ""
+
+var _autostart := false
 
 
 func _process(delta: float) -> void:
 	if state != State.RUNNING:
 		return
 	distance += speed * delta
+	run_time += delta
 	var new_speed := minf(speed + ACCELERATION * delta, MAX_SPEED)
 	if not is_equal_approx(new_speed, speed):
 		speed = new_speed
@@ -33,15 +40,32 @@ func _process(delta: float) -> void:
 	_update_score()
 
 
+## Dificuldade de 0 a 1, proporcional à velocidade atual.
+func difficulty() -> float:
+	return inverse_lerp(START_SPEED, MAX_SPEED, speed)
+
+
+func go_to_menu() -> void:
+	_reset()
+	_set_state(State.MENU)
+
+
 func start_run() -> void:
-	speed = START_SPEED
-	distance = 0.0
-	coins = 0
-	score = 0
-	speed_changed.emit(speed)
-	coins_changed.emit(coins)
-	score_changed.emit(score)
+	_reset()
 	_set_state(State.RUNNING)
+
+
+## Recarrega a cena e começa a corrida direto, sem passar pelo menu.
+func restart() -> void:
+	_autostart = true
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func consume_autostart() -> bool:
+	var value := _autostart
+	_autostart = false
+	return value
 
 
 func add_coin() -> void:
@@ -50,12 +74,21 @@ func add_coin() -> void:
 	_update_score()
 
 
-func end_run() -> void:
+## Raspão de lado: a Paçoca perde um pouco de velocidade.
+func stumble() -> void:
+	speed = maxf(START_SPEED, speed * STUMBLE_SLOWDOWN)
+	speed_changed.emit(speed)
+	stumbled.emit()
+
+
+## reason: "crash" (bateu), "wall" (não virou), "fall" (caiu no buraco).
+func end_run(reason: String = "crash") -> void:
 	if state != State.RUNNING:
 		return
+	last_end_reason = reason
 	_set_state(State.GAME_OVER)
-	SaveManager.submit_score(score)
-	run_ended.emit(score)
+	var is_record := SaveManager.submit_score(score)
+	run_ended.emit(score, is_record, reason)
 
 
 func toggle_pause() -> void:
@@ -63,6 +96,18 @@ func toggle_pause() -> void:
 		_set_state(State.PAUSED)
 	elif state == State.PAUSED:
 		_set_state(State.RUNNING)
+
+
+func _reset() -> void:
+	speed = START_SPEED
+	distance = 0.0
+	coins = 0
+	score = 0
+	run_time = 0.0
+	last_end_reason = ""
+	speed_changed.emit(speed)
+	coins_changed.emit(coins)
+	score_changed.emit(score)
 
 
 func _update_score() -> void:

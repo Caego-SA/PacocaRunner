@@ -1,0 +1,197 @@
+class_name PatternGenerator
+extends RefCounted
+## Sorteia os obstáculos de cada fileira da pista. Lógica pura, sem nós,
+## para poder ser testada em tests/run_tests.gd.
+##
+## Regra principal: toda fileira tem pelo menos uma faixa passável
+## (vazia, pulável ou deslizável).
+
+enum Obstacle { NONE, LOW, HIGH, BLOCK, CART }
+enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP, CURVE_LEFT, CURVE_RIGHT }
+
+const LANES := 3
+const LANE_WIDTH := 2.5 ## distância entre os centros das faixas, em metros
+
+## Pesos do sorteio de cada tipo. O carrinho só aparece com dificuldade.
+const WEIGHT_BLOCK := 0.4
+const WEIGHT_LOW := 0.25
+const WEIGHT_HIGH := 0.25
+const WEIGHT_CART_MAX := 0.15
+
+## Chance de 2 obstáculos na fileira (multiplicada pela dificuldade).
+const TWO_OBSTACLES_CHANCE := 0.8
+## Chance de 3 obstáculos na fileira (multiplicada pela dificuldade).
+const THREE_OBSTACLES_CHANCE := 0.3
+## Chance de 2 fileiras no mesmo trecho (multiplicada pela dificuldade).
+const TWO_ROWS_CHANCE := 0.7
+
+## Pesos do sorteio de segmentos da pista.
+const SEGMENT_WEIGHT_STRAIGHT := 0.45
+const SEGMENT_WEIGHT_RAMP := 0.1 ## cada direção
+const SEGMENT_WEIGHT_CORNER := 0.1 ## cada lado
+const SEGMENT_WEIGHT_CURVE := 0.12 ## cada lado
+const SEGMENT_WEIGHT_GAP_MIN := 0.05
+const SEGMENT_WEIGHT_GAP_MAX := 0.15
+const RAMP_RISE := 3.0 ## metros que uma rampa sobe ou desce
+const MIN_HEIGHT := -3.0 ## altura mínima da pista em relação ao início
+const MAX_HEIGHT := 9.0 ## altura máxima da pista em relação ao início
+## Curvas medidas em passos de 45°: a curva fechada (90°) vale 2 passos e a
+## suave (45°) vale 1. A soma fica entre -2 e 2 (no máximo 90° para cada
+## lado da direção inicial), então a pista nunca volta e não se cruza.
+const MAX_NET_TURN := 2
+
+var rng := RandomNumberGenerator.new()
+
+
+func _init(seed_value: int = 0) -> void:
+	if seed_value != 0:
+		rng.seed = seed_value
+	else:
+		rng.randomize()
+
+
+static func lane_x(lane: int) -> float:
+	return (lane - 1) * LANE_WIDTH
+
+
+static func is_passable(row: Array[int]) -> bool:
+	for kind in row:
+		if kind == Obstacle.NONE or kind == Obstacle.LOW or kind == Obstacle.HIGH:
+			return true
+	return false
+
+
+## Lado da curva: -1 esquerda, 1 direita, 0 sem curva.
+static func segment_turn(kind: int) -> int:
+	if kind == Segment.CORNER_LEFT or kind == Segment.CURVE_LEFT:
+		return -1
+	if kind == Segment.CORNER_RIGHT or kind == Segment.CURVE_RIGHT:
+		return 1
+	return 0
+
+
+## Quanto o segmento gira a pista, em passos de 45° (negativo = esquerda).
+static func segment_turn_steps(kind: int) -> int:
+	if is_corner(kind):
+		return segment_turn(kind) * 2
+	return segment_turn(kind)
+
+
+static func segment_rise(kind: int) -> float:
+	if kind == Segment.RAMP_UP:
+		return RAMP_RISE
+	if kind == Segment.RAMP_DOWN:
+		return -RAMP_RISE
+	return 0.0
+
+
+static func is_corner(kind: int) -> bool:
+	return kind == Segment.CORNER_LEFT or kind == Segment.CORNER_RIGHT
+
+
+static func is_curve(kind: int) -> bool:
+	return kind == Segment.CURVE_LEFT or kind == Segment.CURVE_RIGHT
+
+
+## Sorteia o próximo segmento da pista respeitando as regras:
+## depois de curva fechada vem reta; buraco só depois de reta; altura e curvas limitadas.
+## net_turn é a soma de segment_turn_steps() dos segmentos anteriores.
+func next_segment_kind(previous: int, net_turn: int, height: float, difficulty: float) -> int:
+	if is_corner(previous):
+		return Segment.STRAIGHT
+	difficulty = clampf(difficulty, 0.0, 1.0)
+	var kinds: Array[int] = [Segment.STRAIGHT]
+	var weights: Array[float] = [SEGMENT_WEIGHT_STRAIGHT]
+	if height + RAMP_RISE <= MAX_HEIGHT:
+		kinds.append(Segment.RAMP_UP)
+		weights.append(SEGMENT_WEIGHT_RAMP)
+	if height - RAMP_RISE >= MIN_HEIGHT:
+		kinds.append(Segment.RAMP_DOWN)
+		weights.append(SEGMENT_WEIGHT_RAMP)
+	for kind in [Segment.CORNER_LEFT, Segment.CORNER_RIGHT, Segment.CURVE_LEFT, Segment.CURVE_RIGHT]:
+		if absi(net_turn + segment_turn_steps(kind)) <= MAX_NET_TURN:
+			kinds.append(kind)
+			weights.append(SEGMENT_WEIGHT_CORNER if is_corner(kind) else SEGMENT_WEIGHT_CURVE)
+	if previous == Segment.STRAIGHT:
+		kinds.append(Segment.GAP)
+		weights.append(lerpf(SEGMENT_WEIGHT_GAP_MIN, SEGMENT_WEIGHT_GAP_MAX, difficulty))
+
+	var total := 0.0
+	for w in weights:
+		total += w
+	var roll := rng.randf() * total
+	for i in kinds.size():
+		if roll < weights[i]:
+			return kinds[i]
+		roll -= weights[i]
+	return kinds[-1]
+
+
+## Quantas fileiras de obstáculos o próximo trecho terá (1 ou 2).
+func rows_for_chunk(difficulty: float) -> int:
+	return 2 if rng.randf() < difficulty * TWO_ROWS_CHANCE else 1
+
+
+## Sorteia uma fileira: um tipo de Obstacle por faixa.
+## Com allow_cart = false (curvas suaves), o carrinho vira bloco.
+func make_row(difficulty: float, allow_cart: bool = true) -> Array[int]:
+	difficulty = clampf(difficulty, 0.0, 1.0)
+	var row: Array[int] = []
+	row.resize(LANES)
+	row.fill(Obstacle.NONE)
+
+	var count := 1
+	var roll := rng.randf()
+	if roll < difficulty * THREE_OBSTACLES_CHANCE:
+		count = 3
+	elif roll < difficulty * TWO_OBSTACLES_CHANCE:
+		count = 2
+
+	var lanes: Array[int] = [0, 1, 2]
+	_shuffle(lanes)
+	for i in count:
+		row[lanes[i]] = _pick_kind(difficulty)
+
+	if not allow_cart:
+		for lane in LANES:
+			if row[lane] == Obstacle.CART:
+				row[lane] = Obstacle.BLOCK
+
+	# Com as 3 faixas ocupadas, garante uma saída pulável ou deslizável.
+	if not is_passable(row):
+		row[lanes[0]] = Obstacle.LOW if rng.randf() < 0.5 else Obstacle.HIGH
+	return row
+
+
+## Uma faixa vazia da fileira, sorteada, ou -1 se não houver.
+func free_lane(row: Array[int]) -> int:
+	var free: Array[int] = []
+	for lane in LANES:
+		if row[lane] == Obstacle.NONE:
+			free.append(lane)
+	if free.is_empty():
+		return -1
+	return free[rng.randi_range(0, free.size() - 1)]
+
+
+func _pick_kind(difficulty: float) -> int:
+	var cart_weight := WEIGHT_CART_MAX * difficulty
+	var total := WEIGHT_BLOCK + WEIGHT_LOW + WEIGHT_HIGH + cart_weight
+	var roll := rng.randf() * total
+	if roll < WEIGHT_BLOCK:
+		return Obstacle.BLOCK
+	roll -= WEIGHT_BLOCK
+	if roll < WEIGHT_LOW:
+		return Obstacle.LOW
+	roll -= WEIGHT_LOW
+	if roll < WEIGHT_HIGH:
+		return Obstacle.HIGH
+	return Obstacle.CART
+
+
+func _shuffle(values: Array[int]) -> void:
+	for i in range(values.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp := values[i]
+		values[i] = values[j]
+		values[j] = tmp
