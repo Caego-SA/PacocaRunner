@@ -29,6 +29,17 @@ const TREE_WALL := &"TreeWall" ## mata fechada no fundo da curva fechada
 const WOOD_ARROW := &"WoodArrow" ## seta de madeira apontando para +X
 const FOREST_GATE := &"ForestGate"
 const MOUNTAINS := &"Mountains"
+## Objetos da corrida (base no chão, do tamanho da colisão do obstacle.gd)
+const CRATE := &"Crate"
+const BARRIER := &"Barrier"
+const AWNING := &"Awning"
+const FRUIT_CART := &"FruitCart"
+## Moldura de madeira do portão do desafio (a placa e a letra são do gate.gd)
+const GATE_FRAME := &"GateFrame"
+## Coletáveis (centro na origem); usam o material brilhante MATERIAL_PROP
+const COIN := &"Coin"
+const CARROT := &"Carrot"
+const MATERIAL_PROP := preload("res://materials/toon_prop.tres")
 
 const FENCE_LENGTH := 2.5 ## comprimento de um lance de cerca
 const HOUSE_WIDTH := 8.0

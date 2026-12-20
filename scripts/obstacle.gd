@@ -1,11 +1,9 @@
 extends Area3D
 ## Obstáculo da pista. Passivo: quem detecta a batida é a hitbox da Paçoca.
-## O tipo vem de PatternGenerator.Obstacle e define tamanho, altura e cor.
+## O tipo vem de PatternGenerator.Obstacle e define tamanho, altura e modelo
+## (caixote, cavalete, faixa azul e carrinho de feira saem do build_scenery.py).
 ## O buraco (PIT) é uma mancha de contorno orgânico no chão de uma faixa.
 
-const MAT_BLOCK := preload("res://materials/toon_block.tres")
-const MAT_LOW := preload("res://materials/toon_low.tres")
-const MAT_HIGH := preload("res://materials/toon_high.tres")
 const MAT_CART := preload("res://materials/toon_cart.tres")
 ## Material que usa as cores pintadas nos vértices (o buraco).
 const MAT_VERTEX := preload("res://materials/toon_scenery.tres")
@@ -88,24 +86,22 @@ func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOW
 		return
 	var size := SIZE_BLOCK
 	var bottom := 0.0
-	var material: Material = MAT_BLOCK
+	var model := SceneryKit.CRATE
 	match kind:
 		PatternGenerator.Obstacle.LOW:
 			size = SIZE_LOW
-			material = MAT_LOW
+			model = SceneryKit.BARRIER
 		PatternGenerator.Obstacle.HIGH:
 			size = SIZE_HIGH
 			bottom = HIGH_BOTTOM
-			material = MAT_HIGH
+			model = SceneryKit.AWNING
 		PatternGenerator.Obstacle.CART:
 			size = SIZE_CART
-			material = MAT_CART
+			model = SceneryKit.FRUIT_CART
 
-	var box := BoxMesh.new()
-	box.size = size
-	_mesh.mesh = box
-	_mesh.material_override = material
-	_mesh.position.y = bottom + size.y / 2.0
+	# modelo do build_scenery.py, com a base no chão (a faixa azul já vem com os postes)
+	_mesh.mesh = SceneryKit.mesh(model)
+	_mesh.position.y = 0.0
 
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(size.x * HIT_FORGIVENESS, size.y, size.z * HIT_FORGIVENESS)

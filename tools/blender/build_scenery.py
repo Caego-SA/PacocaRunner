@@ -102,6 +102,33 @@ FOREST_SUN = "#8CC45A"
 ARAUCARIA_SHADE = "#356B3A"
 ARAUCARIA_SUN = "#7DB050"
 
+# objetos da corrida (obstáculos e coletáveis)
+CRATE = "#E2AA6A"
+CRATE_LIGHT = "#F2C688"
+CRATE_FRAME = "#B07840"
+CRATE_GAP = "#6A4428"
+NAIL = "#3A3A40"
+STRIPE_RED = "#D8403A"
+STRIPE_WHITE = "#F4F1EA"
+LEG_GRAY = "#C9CCD2"
+LAMP_AMBER = "#FFB52E"
+BANNER_BLUE = "#4F8EF5"
+BANNER_TRIM = "#6FA2FF"
+POST_YELLOW = "#FFC83A"
+POST_DARK = "#2E3440"
+CART_GREEN = "#4FA05A"
+WHEEL = "#3A2A22"
+FRUIT_ORANGE = "#FF9A2A"
+FRUIT_RED = "#E0443A"
+FRUIT_GREEN = "#8CC63F"
+GOLD = "#FFF0A0"
+GOLD_DARK = "#FFD866"
+GOLD_LIGHT = "#FFFBE6"
+CARROT = "#FFA84A"
+CARROT_DARK = "#F08A2E"
+CARROT_LEAF = "#4FA83A"
+CARROT_LEAF_LIGHT = "#8FD05A"
+
 
 def rgb(h):
     h = h.lstrip("#")
@@ -1006,6 +1033,227 @@ def _river_x(y):
     return 3.0 * math.sin((y - 8.0) * 0.12)
 
 
+# ---------------------------------------------------------------- objetos da corrida
+# Todos com a base no chão (z = 0) e do tamanho da colisão do obstacle.gd.
+# A frente (-Y no Blender) fica virada para a Paçoca, que vem de +Z no Godot.
+def crate():
+    """Caixote de madeira (1,4 x 1,0 x 1,6 m): tábuas com frestas, quinas
+    reforçadas e uma travessa em diagonal na frente e atrás."""
+    rnd = random.Random(91)
+    b = Builder("Crate")
+    w, d, h = 1.4, 1.0, 1.6
+    b.box((0, 0, h / 2), (w - 0.08, d - 0.08, h - 0.08), CRATE_GAP)
+    planks = 4
+    ph = (h - 0.1) / planks
+    for k in range(planks):
+        z = 0.05 + ph * (k + 0.5)
+        for side in (-1, 1):
+            tone = _mix(CRATE, CRATE_LIGHT, rnd.uniform(0.0, 0.6))
+            b.box((0, side * (d / 2 - 0.03), z), (w - 0.06, 0.06, ph - 0.035), _hex(tone))
+            tone = _mix(CRATE, CRATE_LIGHT, rnd.uniform(0.0, 0.6))
+            b.box((side * (w / 2 - 0.03), 0, z), (0.06, d - 0.06, ph - 0.035), _hex(tone))
+    for k in range(3):  # tampa
+        y = -d / 2 + 0.05 + (d - 0.1) * (k + 0.5) / 3
+        b.box((0, y, h - 0.03), (w - 0.06, (d - 0.1) / 3 - 0.03, 0.06), _hex(_mix(CRATE, CRATE_LIGHT, rnd.uniform(0.2, 0.8))))
+    for sx in (-1, 1):  # quinas
+        for sy in (-1, 1):
+            b.box((sx * (w / 2 - 0.05), sy * (d / 2 - 0.05), h / 2), (0.14, 0.14, h + 0.02), CRATE_FRAME)
+    for z in (0.06, h - 0.06):  # cintas de cima e de baixo
+        for side in (-1, 1):
+            b.box((0, side * (d / 2 - 0.01), z), (w, 0.08, 0.12), CRATE_FRAME)
+            b.box((side * (w / 2 - 0.01), 0, z), (0.08, d, 0.12), CRATE_FRAME)
+    angle = math.degrees(math.atan2(h - 0.24, w - 0.24))
+    length = math.hypot(w - 0.24, h - 0.24)
+    for side in (-1, 1):  # travessa em diagonal, com pregos nas pontas
+        b.box((0, side * (d / 2 + 0.02), h / 2), (length, 0.06, 0.14), CRATE_FRAME, rot=(0, -angle * side, 0))
+        for sx, sz in ((-1, -1), (1, 1)):
+            x = sx * (w / 2 - 0.2) * side
+            b.box((x, side * (d / 2 + 0.055), h / 2 + sz * (h / 2 - 0.2)), (0.04, 0.02, 0.04), NAIL)
+    return b.finish()
+
+
+def barrier():
+    """Cavalete de obra (2,0 x 0,5 x 0,5 m): tábua listrada de vermelho e
+    branco nos dois lados, pernas em A e uma lanterninha âmbar."""
+    b = Builder("Barrier")
+    top = 0.38
+    stripes = 8
+    width = 2.0 / stripes
+    z0, z1 = top - 0.12, top + 0.12
+    skew = 0.12  # listras inclinadas: cada pedaço é um paralelogramo
+    for k in range(stripes):
+        x0 = -1.0 + width * k
+        x1 = x0 + width
+        shape = [(max(x0 - skew, -1.0), z0), (x1 - skew if k < stripes - 1 else 1.0, z0),
+                 (x1 + skew if k < stripes - 1 else 1.0, z1), (x0 + skew if k > 0 else -1.0, z1)]
+        if k == 0:
+            shape = [(-1.0, z0), (x1 - skew, z0), (x1 + skew, z1), (-1.0, z1)]
+        _plank(b, shape, 0.06, STRIPE_RED if k % 2 == 0 else STRIPE_WHITE)
+    b.box((0, 0, top + 0.13), (2.02, 0.08, 0.025), LEG_GRAY)
+    b.box((0, 0, top - 0.13), (2.02, 0.08, 0.025), LEG_GRAY)
+    for x in (-0.82, 0.82):
+        for sy in (-1, 1):
+            _branch(b, (x, sy * 0.26, 0.0), (x, sy * 0.02, top - 0.1), 0.035, 0.03, LEG_GRAY, segments=6)
+            b.box((x, sy * 0.27, 0.02), (0.12, 0.1, 0.04), POST_DARK)
+    b.box((-0.7, 0, top + 0.17), (0.1, 0.08, 0.06), POST_DARK)
+    b.sphere((-0.7, 0, top + 0.25), (0.07, 0.07, 0.07), LAMP_AMBER, segments=10, rings=6)
+    return b.finish()
+
+
+def awning():
+    """Faixa azul de deslizar (2,2 m de largura, vão até 0,8 m): faixa de pano
+    com franja em ondas e setas brancas apontando para baixo, em dois postes."""
+    b = Builder("Awning")
+    bottom, top = 0.86, 1.95
+    for x in (-1.06, 1.06):
+        for k in range(6):  # poste listrado amarelo e preto
+            z0 = k * (top + 0.1) / 6
+            b.cylinder((x, 0, z0), 0.06, 0.06, (top + 0.1) / 6, POST_YELLOW if k % 2 == 0 else POST_DARK, segments=8)
+        b.sphere((x, 0, top + 0.14), (0.09, 0.09, 0.09), POST_YELLOW, segments=10, rings=6)
+        b.box((x, 0, 0.03), (0.3, 0.3, 0.06), POST_DARK)
+    b.box((0, 0, (bottom + top) / 2), (2.0, 0.08, top - bottom), BANNER_BLUE)
+    b.box((0, 0, top - 0.04), (2.06, 0.1, 0.1), BANNER_TRIM)
+    for k in range(8):  # franja em ondas
+        x = -0.875 + k * 0.25
+        b.cylinder((x, -0.05, bottom), 0.125, 0.125, 0.1, BANNER_TRIM, segments=12, rot=(-90, 0, 0))
+    for side in (-1, 1):  # setas para baixo nos dois lados
+        y = side * 0.045
+        for cx in (-0.55, 0.0, 0.55):
+            for sx in (-1, 1):
+                b.box((cx + sx * 0.1, y, 1.42), (0.28, 0.02, 0.08), STRIPE_WHITE, rot=(0, -sx * 40, 0))
+            b.box((cx, y, 1.62), (0.07, 0.02, 0.28), STRIPE_WHITE)
+    return b.finish()
+
+
+def fruit_cart():
+    """Carrinho de feira (1,6 x 2,0 x 1,4 m): caixa de madeira verde com rodas,
+    frutas por cima e toldo listrado."""
+    rnd = random.Random(93)
+    b = Builder("FruitCart")
+    b.box((0, 0, 0.6), (1.5, 1.9, 0.5), CART_GREEN)
+    b.box((0, 0, 0.86), (1.56, 1.96, 0.06), CRATE_FRAME)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.cylinder((sx * 0.8, sy * 0.6, 0.32), 0.3, 0.3, 0.1, WHEEL, segments=14, rot=(0, 90 * sx, 0))
+            b.cylinder((sx * 0.86, sy * 0.6, 0.32), 0.1, 0.1, 0.06, GOLD, segments=10, rot=(0, 90 * sx, 0))
+    for k, color in enumerate((FRUIT_ORANGE, FRUIT_RED, FRUIT_GREEN)):
+        y = -0.6 + k * 0.6
+        b.box((0, y, 0.95), (1.3, 0.5, 0.14), CRATE)
+        for i in range(6):
+            r = rnd.uniform(0.09, 0.11)
+            b.sphere((-0.5 + (i % 3) * 0.5 + rnd.uniform(-0.05, 0.05), y + (i // 3 - 0.5) * 0.22, 1.08), (r, r, r),
+                     color, segments=8, rings=5)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.cylinder((sx * 0.68, sy * 0.88, 0.86), 0.03, 0.03, 0.54, CRATE_FRAME, segments=6)
+    for k in range(6):  # toldo listrado
+        y = -0.95 + k * (1.9 / 6) + 1.9 / 12
+        b.box((0, y, 1.42), (1.62, 1.9 / 6, 0.05), STRIPE_RED if k % 2 == 0 else STRIPE_WHITE)
+    _branch(b, (-0.5, 0.95, 0.8), (-0.5, 1.25, 0.95), 0.03, 0.03, CRATE_FRAME)
+    _branch(b, (0.5, 0.95, 0.8), (0.5, 1.25, 0.95), 0.03, 0.03, CRATE_FRAME)
+    b.cylinder((-0.55, 1.25, 0.95), 0.04, 0.04, 1.1, CRATE_FRAME, segments=6, rot=(0, 90, 0))
+    return b.finish()
+
+
+def coin():
+    """Biscoito dourado em pé (raio 0,3 m, de frente para a pista): borda alta
+    mais escura e uma patinha em relevo dos dois lados. Centro na origem."""
+    b = Builder("Coin")
+    b.cylinder((0, -0.065, 0), 0.3, 0.3, 0.13, GOLD_DARK, segments=24, rot=(-90, 0, 0))
+    b.cylinder((0, -0.075, 0), 0.24, 0.24, 0.15, GOLD, segments=24, rot=(-90, 0, 0))
+    for side in (-1, 1):
+        y = side * 0.075
+        b.sphere((0, y, -0.045), (0.085, 0.025, 0.07), GOLD_LIGHT, segments=12, rings=6)
+        for k, (tx, tz) in enumerate(((-0.1, 0.035), (-0.04, 0.095), (0.04, 0.095), (0.1, 0.035))):
+            b.sphere((tx, y, tz), (0.035, 0.022, 0.038), GOLD_LIGHT, segments=10, rings=5)
+    return b.finish()
+
+
+def carrot():
+    """Cenoura do turbo (0,75 m), centro na origem: corpo torneado afinando,
+    anéis mais escuros na casca e um tufo de folhas compridas."""
+    rnd = random.Random(95)
+    b = Builder("Carrot")
+    length = 0.75
+    # corpo torneado: gordinho em cima, afinando numa ponta arredondada
+    rings, sides = 9, 12
+    grid = []
+    for i in range(rings + 1):
+        t = i / rings
+        r = 0.19 * (1.0 - t) ** 0.75 + 0.015
+        z = length / 2 - t * length
+        grid.append([b.bm.verts.new((math.cos(a) * r, math.sin(a) * r, z))
+                     for a in (k * 2 * math.pi / sides for k in range(sides))])
+    faces = []
+    for i in range(rings):
+        for k in range(sides):
+            k2 = (k + 1) % sides
+            faces.append(b.bm.faces.new((grid[i][k], grid[i + 1][k], grid[i + 1][k2], grid[i][k2])))
+    faces.append(b.bm.faces.new(list(reversed(grid[0]))))
+    faces.append(b.bm.faces.new(grid[-1]))
+    verts = [v for ring in grid for v in ring]
+    b._paint(faces, CARROT)
+    _paint_gradient(b, verts, -length / 2, length / 2, CARROT_DARK, CARROT)
+    b.sphere((0, 0, length / 2), (0.2, 0.2, 0.07), CARROT, segments=12, rings=6)
+    # risquinhos na casca: anéis pintados mais escuros em algumas alturas
+    for i in (2, 4, 6):
+        for f in {f for v in grid[i] for f in v.link_faces}:
+            for loop in f.loops:
+                if loop.vert in grid[i]:
+                    loop[b.color] = rgb(CARROT_DARK)
+    for k in range(4):  # folhas
+        a = k * math.pi / 2 + rnd.uniform(-0.3, 0.3)
+        tip = Vector((math.cos(a) * 0.16, math.sin(a) * 0.16, length / 2 + 0.36 + rnd.uniform(-0.05, 0.05)))
+        _branch(b, (0, 0, length / 2 + 0.03), tuple(tip), 0.025, 0.015, CARROT_LEAF, segments=5)
+        _leaf_clump(b, tuple(tip), (0.065, 0.065, 0.15), rnd, CARROT_LEAF, CARROT_LEAF_LIGHT, segments=7, rings=5)
+    return b.finish()
+
+
+def gate_frame():
+    """Moldura de madeira do portão do desafio (a placa colorida e a letra são
+    do jogo): postes redondos com bolinha no topo, borda em volta da placa,
+    telhadinho de telha em cima e pedrinhas e capim no pé dos postes.
+    Medidas do gate.gd: placa de 1,9 m de 0,45 a 2,35 m de altura."""
+    rnd = random.Random(97)
+    b = Builder("GateFrame")
+    panel_w, bottom, top = 1.9, 0.45, 2.35
+    post_x = 1.05
+    for side in (-1, 1):
+        x = side * post_x
+        post = b.cylinder((x, 0, 0), 0.11, 0.1, 2.75, WOOD, segments=10, smooth=True)
+        _paint_gradient(b, post, 0, 2.75, WOOD_DARK, WOOD)
+        b.cylinder((x, 0, 0.0), 0.15, 0.13, 0.12, WOOD_DARK, segments=10)
+        for k in range(3):  # pedrinhas e capim no pé do poste
+            a = rnd.uniform(0, 2 * math.pi)
+            _rock(b, (x + math.cos(a) * 0.22, math.sin(a) * 0.22, 0.04), (0.09, 0.08, 0.07), rnd, moss=False, detail=1)
+        _leaf_clump(b, (x - side * 0.05, 0.18, 0.05), (0.18, 0.12, 0.12), rnd, FERN_DARK, FOREST_SUN, segments=7, rings=4)
+    # borda de madeira em volta da placa (dos dois lados)
+    for y in (-0.075, 0.075):
+        b.box((0, y, top + 0.04), (panel_w + 0.12, 0.05, 0.1), WOOD_DARK)
+        b.box((0, y, bottom - 0.04), (panel_w + 0.12, 0.05, 0.1), WOOD_DARK)
+        for side in (-1, 1):
+            b.box((side * (panel_w / 2 + 0.02), y, (bottom + top) / 2), (0.1, 0.05, top - bottom + 0.16), WOOD_DARK)
+        for side in (-1, 1):  # pregos nos cantos
+            for z in (bottom + 0.02, top - 0.02):
+                b.box((side * (panel_w / 2 + 0.02), y * 1.4, z), (0.035, 0.02, 0.035), NAIL)
+    # viga e telhadinho de telha
+    b.box((0, 0, 2.66), (2.5, 0.22, 0.2), WOOD_DARK)
+    b.prism((0, 0, 2.76), (2.7, 0.62, 0.3), ROOF)
+    for k in range(9):  # fileira de telhas na beirada
+        x = -1.28 + k * 0.32
+        for sy in (-1, 1):
+            b.cylinder((x, sy * 0.31, 2.76), 0.07, 0.07, 0.3, ROOF_DARK, segments=6, rot=(0, 90, 0))
+    for side in (-1, 1):
+        b.sphere((side * post_x, 0, 2.98), (0.12, 0.12, 0.12), WOOD_DARK, segments=10, rings=6)
+    return b.finish()
+
+
+def _hex(color):
+    """Cor misturada (lista rgb) de volta para "#rrggbb"."""
+    return "#%02X%02X%02X" % tuple(int(round(c * 255)) for c in color[:3])
+
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     fence()
@@ -1029,6 +1277,13 @@ def main():
     wood_arrow()
     forest_gate()
     mountains()
+    crate()
+    barrier()
+    awning()
+    fruit_cart()
+    coin()
+    carrot()
+    gate_frame()
     mat = bpy.data.materials.new("scenery")
     for obj in bpy.data.objects:
         obj.data.materials.append(mat)

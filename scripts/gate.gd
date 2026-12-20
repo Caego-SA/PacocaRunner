@@ -5,13 +5,10 @@ extends Area3D
 ## Os três portões de um desafio são irmãos (filhos do mesmo nó).
 
 const MAT_PANEL := preload("res://materials/toon_gate.tres")
-const MAT_WOOD := preload("res://materials/toon_block.tres")
 const FONT := preload("res://assets/fonts/baloo2_extrabold.tres")
 
 const PANEL_SIZE := Vector3(1.9, 1.9, 0.12)
 const PANEL_BOTTOM := 0.45 ## o vão embaixo é pequeno demais para deslizar
-const POST_SIZE := Vector3(0.2, 2.75, 0.2)
-const BEAM_SIZE := Vector3(2.3, 0.22, 0.24)
 ## Colisão da largura da faixa e mais alta que o pulo: não dá para fugir.
 const HIT_SIZE := Vector3(2.3, 2.8, 0.4)
 ## Uma cor clara por faixa, para as opções não se confundirem.
@@ -87,10 +84,10 @@ func _build() -> void:
 	_panel_material = MAT_PANEL.duplicate()
 	_panel_material.set_shader_parameter("albedo", panel_color)
 	_add_box(PANEL_SIZE, Vector3(0.0, PANEL_BOTTOM + PANEL_SIZE.y / 2.0, 0.0), _panel_material)
-	var post_x := (PANEL_SIZE.x + POST_SIZE.x) / 2.0
-	for side in [-1.0, 1.0]:
-		_add_box(POST_SIZE, Vector3(side * post_x, POST_SIZE.y / 2.0, 0.0), MAT_WOOD)
-	_add_box(BEAM_SIZE, Vector3(0.0, POST_SIZE.y - BEAM_SIZE.y / 2.0, 0.0), MAT_WOOD)
+	# postes, borda e telhadinho de madeira, do build_scenery.py
+	var frame := MeshInstance3D.new()
+	frame.mesh = SceneryKit.mesh(SceneryKit.GATE_FRAME)
+	_board.add_child(frame)
 
 	_label = Label3D.new()
 	_label.text = option
