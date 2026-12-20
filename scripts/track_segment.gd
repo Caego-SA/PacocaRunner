@@ -4,8 +4,10 @@ extends Node3D
 ## curva suave de 45° (automática, com a pista inclinada para dentro)
 ## ou reta com buraco.
 ## A origem fica no começo do segmento, olhando para -Z (X é a direita).
-## O próximo segmento começa em exit_transform(). A geometria é montada
-## por código com caixas simples e o material toon.
+## O próximo segmento começa em exit_transform(). A rua e o chão são
+## caixas com o material toon; o cenário do calçadão do rio (cerca,
+## hortênsias, postes, casas, palmeiras) vem do SceneryKit, uma
+## MultiMesh por peça.
 
 const ROAD_WIDTH := 7.5
 const ROAD_THICKNESS := 0.3
@@ -22,26 +24,46 @@ const GAP_LENGTH := 4.0
 const WATER_DEPTH := 2.5 ## altura da água abaixo da rua
 const CURB_WIDTH := 2.0
 const CURB_HEIGHT := 0.25
-const WALL_WIDTH := 1.0
-const WALL_HEIGHT := 2.5
 const STRIPE_LENGTH := 4.0
 const STRIPE_WIDTH := 0.12
-const POST_HEIGHT := 3.5
 const FIRST_ROW_MARGIN := 8.0 ## nada de obstáculo logo no começo do segmento
 const LAST_ROW_MARGIN := 3.0
 const COINS_PER_LINE := 5
 const COIN_SPACING := 1.6
 const COIN_LINE_CHANCE := 0.6
 
+# Cenário: casas de um lado, margem do rio do outro
+const TOWN_SIDE := -1.0 ## lado das casas (esquerda); o outro é o rio
+const TOWN_GROUND_WIDTH := 22.0 ## gramado do lado das casas
+const RIVER_GROUND_WIDTH := 3.0 ## faixa de grama antes do barranco do rio
+const GROUND_DEPTH := 16.0 ## o barranco desce até cobrir as rampas mais altas
+const GRASS_TOP := 0.1 ## altura do gramado em relação à rua
+const GRASS_THICKNESS := 0.15
+const FENCE_INSET := 0.15 ## cerca um pouco para dentro da borda da calçada
+const LAMP_OFFSET := 1.45 ## poste a partir da borda da rua
+const BUSH_OFFSET := 0.9 ## distâncias a partir da borda da calçada
+const TREE_OFFSET := 5.0
+const HOUSE_OFFSET := 13.0
+const PALM_OFFSET := 1.6
+const BUSH_SPACING := 2.4
+const BUSH_CHANCE := 0.8
+const PINK_BUSH_CHANCE := 0.3
+const RIVER_BUSH_CHANCE := 0.3
+const TREE_SPACING := 7.0
+const TREE_CHANCE := 0.5
+const HOUSE_SPACING := 10.0
+const PALM_SPACING := 8.0
+const PALM_CHANCE := 0.6
+const PROP_SCALE_MIN := 0.85
+const PROP_SCALE_MAX := 1.2
+
 const OBSTACLE_SCENE := preload("res://scenes/Obstacle.tscn")
 const COIN_SCENE := preload("res://scenes/Coin.tscn")
 const MAT_ROAD := preload("res://materials/toon_ground.tres")
 const MAT_CURB := preload("res://materials/toon_curb.tres")
-const MAT_WALL := preload("res://materials/toon_wall.tres")
-## Sem contorno: nas curvas suaves o contorno de cada pedaço marcaria as emendas.
+## Sem padrão de pedra: usada nas emendas das curvas e no barranco.
 const MAT_CURB_PLAIN := preload("res://materials/toon_curb_plain.tres")
-const MAT_WALL_PLAIN := preload("res://materials/toon_wall_plain.tres")
-const MAT_POST := preload("res://materials/toon_post.tres")
+const MAT_GRASS := preload("res://materials/toon_grass.tres")
 const MAT_STRIPE := preload("res://materials/toon_stripe.tres")
 const MAT_WATER := preload("res://materials/toon_water.tres")
 const MAT_SIGN := preload("res://materials/toon_cart.tres")
@@ -57,6 +79,10 @@ var turn := 0 ## -1 esquerda, 1 direita, 0 sem curva
 ## Onde a geometria começa (depois de uma curva, o quadrado da curva já cobre o início).
 var geometry_start := 0.0
 var next: TrackSegment = null
+
+## Cópias de cada peça do cenário, juntadas numa MultiMesh no fim da montagem.
+var _props: Dictionary = {}
+var _rng := RandomNumberGenerator.new()
 
 @onready var _geometry: Node3D = $Geometry
 @onready var _items: Node3D = $Items
@@ -91,7 +117,7 @@ func is_curve() -> bool:
 	return PatternGenerator.is_curve(kind)
 
 
-## Onde a Paçoca bate no muro se não virar.
+## Onde a Paçoca bate na casa do fundo se não virar.
 func wall_distance() -> float:
 	return CORNER_APPROACH + ROAD_WIDTH
 
@@ -161,6 +187,8 @@ func global_exit() -> Transform3D:
 # --- Geometria ---
 
 func _build_geometry() -> void:
+	_rng.randomize()
+	_props.clear()
 	match kind:
 		PatternGenerator.Segment.CORNER_LEFT, PatternGenerator.Segment.CORNER_RIGHT:
 			_build_corner()
@@ -179,21 +207,27 @@ func _build_geometry() -> void:
 			_build_road(geometry_start, length, 0.0, rise)
 			if kind == PatternGenerator.Segment.STRAIGHT:
 				_build_stripes()
+	_flush_props()
 
 
 func _build_corner() -> void:
 	var far := CORNER_APPROACH + ROAD_WIDTH
 	_build_sides(geometry_start, CORNER_APPROACH, 0.0, 0.0)
 	_build_road(geometry_start, far, 0.0, 0.0)
-	# Muro do fundo: quem não vira, bate aqui.
-	var span := ROAD_WIDTH + 2.0 * (CURB_WIDTH + WALL_WIDTH)
-	_add_box(Vector3(span, WALL_HEIGHT, WALL_WIDTH), Vector3(0.0, WALL_HEIGHT / 2.0, -far - WALL_WIDTH / 2.0), MAT_WALL)
-	# Lado de fora da curva: calçada e muro ao longo do quadrado.
-	var outer := -turn
+	# Casa enxaimel no fundo: quem não vira, bate nela.
+	var span := ROAD_WIDTH + 2.0 * CURB_WIDTH
+	var house_basis := Basis(Vector3.UP, PI).scaled(Vector3(span / SceneryKit.HOUSE_WIDTH, 1.0, 1.0))
+	_add_prop(SceneryKit.HOUSE, Transform3D(house_basis, Vector3(0.0, 0.0, -far - SceneryKit.HOUSE_DEPTH / 2.0)))
+	var lot := SceneryKit.HOUSE_DEPTH + 2.0
+	_add_box(Vector3(span, GROUND_DEPTH, lot), Vector3(0.0, -GROUND_DEPTH / 2.0, -far - lot / 2.0), MAT_GRASS)
+	# Lado de fora da curva: calçada, chão e cerca ao longo do quadrado.
+	var outer := float(-turn)
 	var center_z := -(CORNER_APPROACH + ROAD_WIDTH / 2.0)
 	_add_box(Vector3(CURB_WIDTH, CURB_HEIGHT, ROAD_WIDTH), Vector3(outer * (ROAD_WIDTH + CURB_WIDTH) / 2.0, CURB_HEIGHT / 2.0, center_z), MAT_CURB)
-	_add_box(Vector3(WALL_WIDTH, WALL_HEIGHT, ROAD_WIDTH), Vector3(outer * (ROAD_WIDTH / 2.0 + CURB_WIDTH + WALL_WIDTH / 2.0), WALL_HEIGHT / 2.0, center_z), MAT_WALL)
-	# Placa com seta no muro do fundo, apontando para onde virar.
+	var square := _make_pivot(CORNER_APPROACH, far, 0.0, 0.0)
+	_add_ground(outer, ROAD_WIDTH, square)
+	_scatter_side(outer, CORNER_APPROACH, far)
+	# Placa com seta na casa do fundo, apontando para onde virar.
 	var sign_z := -far + SIGN_SIZE.z / 2.0
 	_add_box(SIGN_SIZE, Vector3(0.0, SIGN_HEIGHT, sign_z), MAT_SIGN)
 	var arrow_mesh := PrismMesh.new()
@@ -206,7 +240,7 @@ func _build_corner() -> void:
 	_geometry.add_child(arrow)
 	_add_box(Vector3(1.0, 0.35, 0.1), Vector3(-turn * 0.35, SIGN_HEIGHT, sign_z + 0.12), MAT_STRIPE)
 	# Poste no canto de dentro da curva.
-	_add_post(Vector3(turn * (ROAD_WIDTH / 2.0 + 0.6), 0.0, -CORNER_APPROACH + 0.6))
+	_add_lamp(CORNER_APPROACH - 0.6, float(turn))
 
 
 ## Curva suave: pedaços curtos, cada um girado e inclinado como o caminho.
@@ -215,7 +249,6 @@ func _build_curve() -> void:
 	var pieces := ceili(CURVE_ANGLE / CURVE_PIECE_ANGLE)
 	var piece_angle := CURVE_ANGLE / pieces
 	var curb_x := (ROAD_WIDTH + CURB_WIDTH) / 2.0
-	var wall_x := ROAD_WIDTH / 2.0 + CURB_WIDTH + WALL_WIDTH / 2.0
 	for i in pieces:
 		var mid_s := (i + 0.5) * piece_angle * CURVE_RADIUS
 		var pivot := Node3D.new()
@@ -224,12 +257,13 @@ func _build_curve() -> void:
 		_add_box(Vector3(ROAD_WIDTH, ROAD_THICKNESS, _arc_piece(0.0, piece_angle)), Vector3(0.0, -ROAD_THICKNESS / 2.0, 0.0), MAT_ROAD, pivot)
 		for side in [-1.0, 1.0]:
 			_add_box(Vector3(CURB_WIDTH, CURB_HEIGHT, _arc_piece(side * curb_x, piece_angle)), Vector3(side * curb_x, CURB_HEIGHT / 2.0, 0.0), MAT_CURB_PLAIN, pivot)
-			_add_box(Vector3(WALL_WIDTH, WALL_HEIGHT, _arc_piece(side * wall_x, piece_angle)), Vector3(side * wall_x, WALL_HEIGHT / 2.0, 0.0), MAT_WALL_PLAIN, pivot)
-	# Um poste no lado de fora, no meio da curva.
-	var post_s := length / 2.0
-	var outer := -turn
-	var post_base := path_point_local(post_s, outer * (ROAD_WIDTH / 2.0 + 1.45))
-	_add_post(post_base)
+			var edge := ROAD_WIDTH / 2.0 + CURB_WIDTH
+			var far_edge := edge + _ground_width(side)
+			var piece := maxf(_arc_piece(side * edge, piece_angle), _arc_piece(side * far_edge, piece_angle))
+			_add_ground(side, piece, pivot)
+	for side in [-1.0, 1.0]:
+		_scatter_side(side, 0.0, length)
+	_add_lamp(length / 2.0, TOWN_SIDE)
 
 
 ## Comprimento de uma peça da curva na posição lateral x.
@@ -246,7 +280,7 @@ func _build_road(s0: float, s1: float, h0: float, h1: float) -> void:
 	_add_box(Vector3(ROAD_WIDTH, ROAD_THICKNESS, slope_length), Vector3(0.0, -ROAD_THICKNESS / 2.0, 0.0), MAT_ROAD, pivot)
 
 
-## Calçadas, muros e um poste dos dois lados entre s0 e s1.
+## Calçadas, chão, cerca e cenário dos dois lados entre s0 e s1.
 func _build_sides(s0: float, s1: float, h0: float, h1: float) -> void:
 	if s1 - s0 <= 0.01:
 		return
@@ -254,10 +288,9 @@ func _build_sides(s0: float, s1: float, h0: float, h1: float) -> void:
 	var slope_length := _slope_length(s0, s1, h0, h1)
 	for side in [-1.0, 1.0]:
 		_add_box(Vector3(CURB_WIDTH, CURB_HEIGHT, slope_length), Vector3(side * (ROAD_WIDTH + CURB_WIDTH) / 2.0, CURB_HEIGHT / 2.0, 0.0), MAT_CURB, pivot)
-		_add_box(Vector3(WALL_WIDTH, WALL_HEIGHT, slope_length), Vector3(side * (ROAD_WIDTH / 2.0 + CURB_WIDTH + WALL_WIDTH / 2.0), WALL_HEIGHT / 2.0, 0.0), MAT_WALL, pivot)
-	var mid_s := (s0 + s1) / 2.0
-	var mid_h := (h0 + h1) / 2.0
-	_add_post(Vector3(-(ROAD_WIDTH / 2.0 + 1.45), mid_h, -mid_s))
+		_add_ground(side, slope_length, pivot)
+		_scatter_side(side, s0, s1)
+	_add_lamp((s0 + s1) / 2.0, TOWN_SIDE)
 
 
 func _build_stripes() -> void:
@@ -289,18 +322,91 @@ func _add_box(size: Vector3, center: Vector3, material: Material, parent: Node3D
 	(parent if parent else _geometry).add_child(instance)
 
 
-func _add_post(base: Vector3) -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.08
-	mesh.bottom_radius = 0.1
-	mesh.height = POST_HEIGHT
-	mesh.radial_segments = 8
-	mesh.rings = 1
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	instance.material_override = MAT_POST
-	instance.position = base + Vector3(0.0, POST_HEIGHT / 2.0, 0.0)
-	_geometry.add_child(instance)
+# --- Cenário ---
+
+func _ground_width(side: float) -> float:
+	return TOWN_GROUND_WIDTH if side == TOWN_SIDE else RIVER_GROUND_WIDTH
+
+
+## Chão ao lado da calçada: gramado largo do lado das casas; do lado do rio,
+## uma faixa de grama em cima de um barranco de pedra.
+func _add_ground(side: float, piece_length: float, parent: Node3D) -> void:
+	var width := _ground_width(side)
+	var x := side * (ROAD_WIDTH / 2.0 + CURB_WIDTH + width / 2.0)
+	if side == TOWN_SIDE:
+		_add_box(Vector3(width, GROUND_DEPTH, piece_length), Vector3(x, GRASS_TOP - GROUND_DEPTH / 2.0, 0.0), MAT_GRASS, parent)
+		return
+	_add_box(Vector3(width, GRASS_THICKNESS, piece_length), Vector3(x, GRASS_TOP - GRASS_THICKNESS / 2.0, 0.0), MAT_GRASS, parent)
+	_add_box(Vector3(width, GROUND_DEPTH, piece_length), Vector3(x, GRASS_TOP - GRASS_THICKNESS - GROUND_DEPTH / 2.0, 0.0), MAT_CURB_PLAIN, parent)
+
+
+## Espalha cerca, flores, árvores, casas e palmeiras num lado, entre s0 e s1.
+func _scatter_side(side: float, s0: float, s1: float) -> void:
+	var span := s1 - s0
+	if span <= 0.5:
+		return
+	var edge := ROAD_WIDTH / 2.0 + CURB_WIDTH
+	var facing := side * PI / 2.0 # frente da peça virada para a rua
+	# cerca contínua, com lances esticados para fechar o trecho certinho
+	var count := maxi(1, ceili(span / SceneryKit.FENCE_LENGTH))
+	var step := span / count
+	for i in count:
+		_place(SceneryKit.FENCE, s0 + (i + 0.5) * step, side * (edge - FENCE_INSET), CURB_HEIGHT, PI / 2.0, Vector3(step / SceneryKit.FENCE_LENGTH, 1.0, 1.0))
+	if side == TOWN_SIDE:
+		for s in _stops(s0, s1, BUSH_SPACING, BUSH_CHANCE):
+			var bush := SceneryKit.HYDRANGEA_PINK if _rng.randf() < PINK_BUSH_CHANCE else SceneryKit.HYDRANGEA
+			_place(bush, s, side * (edge + BUSH_OFFSET), GRASS_TOP, _rng.randf() * TAU, _random_scale())
+		for s in _stops(s0, s1, TREE_SPACING, TREE_CHANCE):
+			_place(SceneryKit.TREE, s, side * (edge + TREE_OFFSET), GRASS_TOP, _rng.randf() * TAU, _random_scale())
+		var houses := _stops(s0, s1, HOUSE_SPACING, 1.0)
+		for i in houses.size():
+			var house := SceneryKit.HOUSE if (i + _rng.randi()) % 2 == 0 else SceneryKit.HOUSE_SMALL
+			_place(house, houses[i], side * (edge + HOUSE_OFFSET), GRASS_TOP, facing)
+	else:
+		for s in _stops(s0, s1, PALM_SPACING, PALM_CHANCE):
+			_place(SceneryKit.PALM, s, side * (edge + PALM_OFFSET), GRASS_TOP, _rng.randf() * TAU, _random_scale())
+		for s in _stops(s0, s1, BUSH_SPACING * 2.0, RIVER_BUSH_CHANCE):
+			_place(SceneryKit.HYDRANGEA_PINK, s, side * (edge + BUSH_OFFSET), GRASS_TOP, _rng.randf() * TAU, _random_scale())
+
+
+## Poste com a faixa de Joinville, em cima da calçada, com o braço sobre a rua.
+func _add_lamp(s: float, side: float) -> void:
+	_place(SceneryKit.LAMP_POST, s, side * (ROAD_WIDTH / 2.0 + LAMP_OFFSET), CURB_HEIGHT, side * PI / 2.0)
+
+
+## Posições ao longo do trecho, com espaçamento e chance de cada uma aparecer.
+func _stops(s0: float, s1: float, spacing: float, chance: float) -> Array[float]:
+	var result: Array[float] = []
+	var s := s0 + spacing * _rng.randf_range(0.3, 0.7)
+	while s < s1 - spacing * 0.3:
+		if _rng.randf() < chance:
+			result.append(s + _rng.randf_range(-0.2, 0.2) * spacing)
+		s += spacing
+	return result
+
+
+func _random_scale() -> Vector3:
+	return Vector3.ONE * _rng.randf_range(PROP_SCALE_MIN, PROP_SCALE_MAX)
+
+
+## Coloca uma peça em pé no caminho (distância s, lateral x), acima do chão.
+func _place(prop: StringName, s: float, x: float, height: float, yaw: float, scale: Vector3 = Vector3.ONE) -> void:
+	var point := path_point_local(s, x) + Vector3(0.0, height, 0.0)
+	var prop_basis := Basis(Vector3.UP, path_yaw(s) + yaw).scaled(scale)
+	_add_prop(prop, Transform3D(prop_basis, point))
+
+
+func _add_prop(prop: StringName, prop_transform: Transform3D) -> void:
+	if not _props.has(prop):
+		var list: Array[Transform3D] = []
+		_props[prop] = list
+	_props[prop].append(prop_transform)
+
+
+func _flush_props() -> void:
+	for prop: StringName in _props:
+		_geometry.add_child(SceneryKit.multimesh(prop, _props[prop]))
+	_props.clear()
 
 
 # --- Obstáculos e biscoitos ---

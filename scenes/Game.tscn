@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="4_camera"]
 [ext_resource type="PackedScene" path="res://scenes/Hud.tscn" id="5_hud"]
 [ext_resource type="Script" path="res://scripts/swipe_input.gd" id="6_swipe"]
+[ext_resource type="Script" path="res://scripts/backdrop.gd" id="7_backdrop"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_material"]
 sky_top_color = Color(0.169, 0.525, 0.859, 1)
@@ -36,9 +37,9 @@ fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.82, 0.91, 0.97, 1)
 fog_sun_scatter = 0.15
-fog_depth_curve = 1.4
+fog_depth_curve = 1.8
 fog_depth_begin = 18.0
-fog_depth_end = 110.0
+fog_depth_end = 320.0
 fog_sky_affect = 0.0
 adjustment_enabled = true
 adjustment_saturation = 1.08
@@ -62,6 +63,10 @@ directional_shadow_max_distance = 25.0
 
 [node name="TrackManager" type="Node3D" parent="."]
 script = ExtResource("2_track")
+
+[node name="Backdrop" type="Node3D" parent="." node_paths=PackedStringArray("target")]
+script = ExtResource("7_backdrop")
+target = NodePath("../Player")
 
 [node name="Player" parent="." instance=ExtResource("3_player")]
 

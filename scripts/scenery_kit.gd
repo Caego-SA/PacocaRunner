@@ -1,0 +1,51 @@
+class_name SceneryKit
+extends RefCounted
+## Peças do cenário do calçadão do rio, geradas por tools/blender/build_scenery.py.
+## O .glb é aberto uma vez só; as pistas e o fundo pedem as malhas pelo nome.
+
+const SCENE := preload("res://assets/models/scenery.glb")
+## Material toon que lê a cor pintada nos vértices de cada peça.
+const MATERIAL := preload("res://materials/toon_scenery.tres")
+
+const FENCE := &"Fence"
+const HYDRANGEA := &"Hydrangea"
+const HYDRANGEA_PINK := &"HydrangeaPink"
+const LAMP_POST := &"LampPost"
+const PALM := &"Palm"
+const TREE := &"Tree"
+const HOUSE := &"House"
+const HOUSE_SMALL := &"HouseSmall"
+const CHURCH := &"Church"
+const BRIDGE := &"Bridge"
+const HILLS := &"Hills"
+
+const FENCE_LENGTH := 2.5 ## comprimento de um lance de cerca
+const HOUSE_WIDTH := 8.0
+const HOUSE_DEPTH := 6.0
+
+static var _meshes: Dictionary = {}
+
+
+static func mesh(mesh_name: StringName) -> Mesh:
+	if _meshes.is_empty():
+		var root := SCENE.instantiate()
+		for child in root.find_children("*", "MeshInstance3D", true, false):
+			var found := (child as MeshInstance3D).mesh
+			for surface in found.get_surface_count():
+				found.surface_set_material(surface, MATERIAL)
+			_meshes[StringName(child.name)] = found
+		root.free()
+	return _meshes.get(mesh_name)
+
+
+## Uma MultiMeshInstance3D com todas as cópias de uma peça (uma chamada de desenho).
+static func multimesh(mesh_name: StringName, transforms: Array[Transform3D]) -> MultiMeshInstance3D:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh(mesh_name)
+	multi.instance_count = transforms.size()
+	for i in transforms.size():
+		multi.set_instance_transform(i, transforms[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = multi
+	return instance
