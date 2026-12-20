@@ -523,53 +523,177 @@ def tree(seed=5):
     return b.finish()
 
 
-def house(name, width, floors, roof_color, seed):
-    """Casa enxaimel: reboco claro, vigas escuras, janelas com floreira, telhado vermelho."""
+def _timber_wall(b, rnd, axis, plane, span, z0, floor_h, beam, window_bays, door_bay=None):
+    """Vigas de um andar numa parede: frechal embaixo, montantes, mãos-francesas
+    nas pontas e cruz de santo andré embaixo das janelas. `axis` = "x" para a
+    parede da frente (corre em X, em y = plane) ou "y" para as laterais (corre em
+    Y, em x = plane)."""
+    sign = 1 if plane > 0 else -1
+
+    def put(u, z, size_u, size_z, rot=0.0):
+        if axis == "x":
+            b.box((u, plane, z), (size_u, 0.07, size_z), TIMBER, rot=(0, -rot, 0))
+        else:
+            b.box((plane, u, z), (0.07, size_u, size_z), TIMBER, rot=(rot * sign, 0, 0))
+
+    put(0, z0 + beam / 2, span, beam)
+    put(0, z0 + floor_h - beam / 2, span, beam)
+    bays = len(window_bays)
+    w = (span - beam) / bays
+    for i in range(bays + 1):
+        put(-span / 2 + beam / 2 + i * w, z0 + floor_h / 2, beam, floor_h)
+    for i in range(bays):
+        u0 = -span / 2 + beam / 2 + i * w
+        uc = u0 + w / 2
+        if i in (0, bays - 1) and not window_bays[i]:
+            # mão-francesa: diagonal de canto a canto do vão da ponta
+            sgn = 1 if i == 0 else -1
+            ang = math.degrees(math.atan2(floor_h - beam, w)) * sgn
+            put(uc, z0 + floor_h / 2, math.hypot(w, floor_h - beam) * 0.98, beam * 0.9, ang)
+        elif window_bays[i] and i != door_bay:
+            # cruz embaixo da janela, entre o frechal e o peitoril
+            sill = z0 + 0.95
+            hh = sill - z0 - beam
+            ang = math.degrees(math.atan2(hh, w - beam))
+            for sg in (1, -1):
+                put(uc, z0 + beam + hh / 2, math.hypot(w - beam, hh) * 0.95, beam * 0.7, ang * sg)
+            put(uc, sill, w - beam, beam * 0.8)
+
+
+def _window(b, rnd, axis, plane, u, z, shutter, flowers=True):
+    """Janela de 4 vidros com moldura branca, venezianas abertas, peitoril e
+    floreira. Desenhada na parede (axis "x" frente, "y" lateral)."""
+    out = 1 if plane > 0 else -1
+
+    def put(du, dz, size_u, size_z, depth, color, push=0.0):
+        if axis == "x":
+            b.box((u + du, plane + out * push, z + dz), (size_u, depth, size_z), color)
+        else:
+            b.box((plane + out * push, u + du, z + dz), (depth, size_u, size_z), color)
+
+    put(0, 0, 0.95, 1.2, 0.06, WHITE, 0.02)
+    put(0, 0, 0.78, 1.02, 0.06, WINDOW, 0.04)
+    put(0, 0, 0.06, 1.02, 0.05, WHITE, 0.07)
+    put(0, 0.05, 0.78, 0.06, 0.05, WHITE, 0.07)
+    for side in (-1, 1):  # venezianas abertas, com ripas
+        put(side * 0.72, 0, 0.42, 1.12, 0.05, shutter, 0.05)
+        for k in range(4):
+            put(side * 0.72, -0.4 + k * 0.27, 0.36, 0.04, 0.03, _hex(_mix(shutter, "#000000", 0.25)), 0.08)
+    put(0, -0.66, 1.1, 0.08, 0.2, WHITE, 0.1)  # peitoril
+    if flowers:
+        put(0, -0.82, 1.0, 0.2, 0.28, WOOD_DARK, 0.18)
+        for k in range(5):
+            du = -0.4 + k * 0.2
+            color = rnd.choice((FLOWER_RED, FLOWER_RED, "#F28AB0", "#FFD24A", LEAF_LIGHT))
+            if axis == "x":
+                b.sphere((u + du, plane + out * 0.24, z - 0.68), (0.12, 0.12, 0.1), color, segments=6, rings=4)
+            else:
+                b.sphere((plane + out * 0.24, u + du, z - 0.68), (0.12, 0.12, 0.1), color, segments=6, rings=4)
+
+
+def house(name, width, floors, roof_color, seed, plaster=PLASTER, shutter="#3F8A5A"):
+    """Casa enxaimel de Joinville: base de pedra, reboco claro entre vigas
+    escuras (frente e laterais), andar de cima um pouco saliente, janelas com
+    venezianas e floreiras, porta com degrau e lampião, oitão de reboco com
+    vigas nas laterais e telhado de telhas com água-furtada e chaminé.
+    Frente em +Y (vira para a rua); a parede da frente fica em y = depth / 2."""
     rnd = random.Random(seed)
     b = Builder(name)
     depth = 6.0
-    floor_h = 2.8
-    h = floors * floor_h + 0.4
-    b.box((0, 0, h / 2), (width, depth, h), PLASTER)
-    front = depth / 2 + 0.02
-    beam = 0.18
-    # vigas: frechais, montantes e diagonais nas pontas
-    for f in range(floors + 1):
-        z = 0.3 + f * floor_h
-        b.box((0, front, min(z, h - beam / 2)), (width, 0.06, beam), TIMBER)
-    bays = max(3, round(width / 1.8))
-    for i in range(bays + 1):
-        x = -width / 2 + beam / 2 + i * (width - beam) / bays
-        b.box((x, front, h / 2), (beam, 0.06, h), TIMBER)
+    floor_h = 2.7
+    plinth = 0.5
+    beam = 0.16
+    jetty = 0.18  # andar de cima avança sobre a rua
+    h = plinth + floors * floor_h
+    front = depth / 2
+    # base de pedra, com pedras desencontradas na frente
+    b.box((0, 0, plinth / 2), (width + 0.12, depth + 0.12, plinth), STONE)
+    for k in range(int(width / 0.55)):
+        x = -width / 2 + 0.3 + k * 0.55 + rnd.uniform(-0.05, 0.05)
+        b.box((x, front + 0.07, plinth / 2 + rnd.uniform(-0.08, 0.08)), (0.46, 0.04, 0.2),
+              _hex(_mix(STONE, "#7A746C", rnd.uniform(0.2, 0.6))))
+    bays = max(3, round(width / 1.9))
+    door_bay = bays // 2
     for f in range(floors):
-        z0 = 0.3 + f * floor_h
-        for i, sgn in ((0, 1), (bays - 1, -1)):
-            x0 = -width / 2 + i * (width - beam) / bays
-            w = (width - beam) / bays
-            ang = math.degrees(math.atan2(floor_h, w)) * sgn
-            length = math.hypot(w, floor_h)
-            b.box((x0 + w / 2 + beam / 2, front, z0 + floor_h / 2), (length, 0.06, beam), TIMBER, rot=(0, -ang, 0))
-    # janelas e porta
-    for f in range(floors):
-        z0 = 0.3 + f * floor_h
-        for i in range(1, bays - 1):
-            x = -width / 2 + (i + 0.5) * (width - beam) / bays + beam / 2
-            if f == 0 and i == bays // 2:
-                b.box((x, front + 0.02, z0 + 1.0), (0.95, 0.06, 2.0), TIMBER)
-                b.box((x, front + 0.04, z0 + 1.0), (0.8, 0.06, 1.85), WOOD)
+        z0 = plinth + f * floor_h
+        grow = jetty if f > 0 else 0.0
+        wall_front = front + grow
+        b.box((0, grow / 2, z0 + floor_h / 2), (width, depth + grow, floor_h), plaster)
+        if f > 0:  # cachorros de madeira segurando o andar saliente
+            for i in range(bays + 1):
+                x = -width / 2 + beam / 2 + i * (width - beam) / bays
+                b.box((x, front + jetty / 2, z0 - 0.06), (beam, jetty + 0.1, 0.14), TIMBER)
+        windows = [0 < i < bays - 1 for i in range(bays)]
+        _timber_wall(b, rnd, "x", wall_front + 0.035, width, z0, floor_h, beam, windows,
+                     door_bay if f == 0 else None)
+        for side in (-1, 1):
+            side_bays = [False, True, False]
+            _timber_wall(b, rnd, "y", side * (width / 2 + 0.035), depth + grow, z0, floor_h, beam, side_bays)
+            _window(b, rnd, "y", side * (width / 2 + 0.035), grow / 2, z0 + 1.6, shutter, flowers=f > 0)
+        for i in range(bays):
+            if not windows[i]:
                 continue
-            b.box((x, front + 0.02, z0 + 1.45), (0.95, 0.05, 1.15), WHITE)
-            b.box((x, front + 0.04, z0 + 1.45), (0.78, 0.05, 0.98), WINDOW)
-            b.box((x, front + 0.06, z0 + 1.45), (0.06, 0.05, 0.98), WHITE)
-            if f > 0 or rnd.random() < 0.5:
-                b.box((x, front + 0.16, z0 + 0.8), (1.0, 0.3, 0.2), WOOD_DARK)
-                for k in range(4):
-                    b.sphere((x - 0.36 + k * 0.24, front + 0.18, z0 + 0.95), (0.13, 0.13, 0.11),
-                             rnd.choice((FLOWER_RED, FLOWER_RED, "#F28AB0", LEAF_LIGHT)), segments=6, rings=4)
-    # telhado de duas águas, com a cumeeira paralela à pista
-    b.prism((0, 0, h), (width + 0.8, depth + 1.2, 3.6), roof_color)
-    b.box((0, 0, h - 0.05), (width + 0.8, depth + 1.2, 0.12), ROOF_DARK)
-    b.box((width * 0.25, -0.5, h + 2.6), (0.6, 0.6, 1.6), "#8C5A44")  # chaminé
+            x = -width / 2 + beam / 2 + (i + 0.5) * (width - beam) / bays
+            if f == 0 and i == door_bay:
+                # porta de tábuas com moldura, degrau, cobertura e lampião
+                b.box((x, wall_front + 0.04, z0 + 1.05), (1.05, 0.08, 2.1), TIMBER)
+                b.box((x, wall_front + 0.07, z0 + 1.0), (0.88, 0.06, 1.95), WOOD)
+                for k in range(3):
+                    b.box((x - 0.3 + k * 0.3, wall_front + 0.1, z0 + 1.0), (0.05, 0.03, 1.85), WOOD_DARK)
+                b.sphere((x + 0.3, wall_front + 0.13, z0 + 1.0), (0.04, 0.04, 0.04), GOLD, segments=6, rings=4)
+                b.box((x, wall_front + 0.3, plinth - 0.1), (1.3, 0.6, 0.2), STONE)
+                b.prism((x, wall_front + 0.3, z0 + 2.25), (1.4, 0.7, 0.35), roof_color)
+                b.box((x + 0.75, wall_front + 0.12, z0 + 1.9), (0.08, 0.2, 0.08), LAMP_GREEN)
+                b.box((x + 0.75, wall_front + 0.22, z0 + 1.75), (0.16, 0.16, 0.24), LAMP_GLASS)
+                continue
+            _window(b, rnd, "x", wall_front + 0.035, x, z0 + 1.55, shutter, flowers=f > 0 or rnd.random() < 0.6)
+    # oitões (triângulos de reboco nas laterais) com vigas
+    roof_h = 3.2
+    full_depth = depth + jetty
+    yc = jetty / 2
+    b.prism((0, yc, h), (width, full_depth, roof_h), plaster)
+    for side in (-1, 1):
+        x = side * (width / 2 + 0.04)
+        b.box((x, yc, h + beam / 2), (0.07, full_depth, beam), TIMBER)
+        b.box((x, yc, h + roof_h * 0.45), (0.07, full_depth * 0.55, beam), TIMBER)
+        b.box((x, yc, h + roof_h / 2), (0.07, beam, roof_h), TIMBER)
+        ang = math.degrees(math.atan2(roof_h, full_depth / 2))
+        for sy in (-1, 1):
+            b.box((x, yc + sy * full_depth / 4, h + roof_h / 2), (0.07, math.hypot(full_depth / 2, roof_h), beam),
+                  TIMBER, rot=(-ang * sy, 0, 0))
+        # janelinha redonda do sótão
+        b.cylinder((x, yc, h + roof_h * 0.68), 0.32, 0.32, 0.06, WHITE, segments=12, rot=(0, 90 * side, 0))
+        b.cylinder((x + side * 0.02, yc, h + roof_h * 0.68), 0.24, 0.24, 0.06, WINDOW, segments=12,
+                   rot=(0, 90 * side, 0))
+    # telhado: duas águas de telha com beiral, fileiras de telhas e cumeeira
+    over_x, over_y, thick = 0.45, 0.55, 0.16
+    run = full_depth / 2 + over_y
+    ang = math.atan2(roof_h, full_depth / 2)
+    slope = run / math.cos(ang)
+    dark = _hex(_mix(roof_color, "#000000", 0.38))
+    for sy in (-1, 1):
+        cy = yc + sy * (full_depth / 2 + over_y) / 2
+        cz = h + roof_h - ((full_depth / 2 + over_y) / 2) * math.tan(ang) + thick * 0.6
+        rot = (-math.degrees(ang) * sy, 0, 0)
+        b.box((0, cy, cz), (width + 2 * over_x, slope, thick), roof_color, rot=rot)
+        for k in range(1, 7):  # fileiras de telhas
+            t = k / 7.0
+            ry = yc + sy * (full_depth / 2 + over_y) * t
+            rz = h + roof_h - (full_depth / 2 + over_y) * t * math.tan(ang) + thick * 2.1
+            b.box((0, ry, rz), (width + 2 * over_x, 0.12, 0.1), dark, rot=rot)
+    b.cylinder((-width / 2 - over_x, yc, h + roof_h + 0.1), 0.13, 0.13, width + 2 * over_x, dark, segments=8,
+               rot=(0, 90, 0))
+    # água-furtada na água da frente (só na casa larga)
+    if width >= 7.5:
+        dz = h + roof_h * 0.35
+        dy = yc + (roof_h - (dz - h)) / math.tan(ang) * 0.95
+        b.box((0, dy - 0.4, dz + 0.55), (1.5, 1.6, 1.3), plaster)
+        b.prism((0, dy - 0.4, dz + 1.2), (1.8, 1.9, 0.75), roof_color)
+        _window(b, rnd, "x", dy + 0.41, 0, dz + 0.6, shutter, flowers=False)
+    # chaminé de tijolo com chapéu
+    cx = width * 0.28
+    b.box((cx, yc - 0.9, h + roof_h * 0.6), (0.6, 0.6, roof_h * 0.9), "#9C5A44")
+    b.box((cx, yc - 0.9, h + roof_h * 1.05 + 0.05), (0.78, 0.78, 0.12), STONE)
     return b.finish()
 
 
@@ -1263,7 +1387,7 @@ def main():
     palm()
     tree()
     house("House", 8.0, 2, ROOF, 7)
-    house("HouseSmall", 6.0, 2, "#D46A3E", 8)
+    house("HouseSmall", 6.0, 2, "#D46A3E", 8, plaster="#F6E2B4", shutter="#3E6FA8")
     church()
     bridge()
     hills()
