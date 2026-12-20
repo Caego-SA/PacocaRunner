@@ -1,6 +1,6 @@
 extends Control
 ## Álbum de palavras: cada palavra acertada nos desafios entra na página da
-## sua grafia (s, ss, ç, z, g, j, r, rr). Página completa dá biscoitos.
+## sua grafia (s, ss, ç, z, g, j, r, rr, x, ch). Página completa dá biscoitos.
 ## (A dica falada liga e desliga nas Opções.)
 
 signal closed
@@ -20,6 +20,7 @@ const CHIP_HIDDEN := Color(1, 1, 1, 0.07)
 const PAGE_COLORS := {
 	"s": Color("#E0533D"), "ss": Color("#D93F7E"), "ç": Color("#9C5BD0"), "z": Color("#3F7FD9"),
 	"g": Color("#2F9E8F"), "j": Color("#4E9E3A"), "r": Color("#E08A1C"), "rr": Color("#C0492B"),
+	"x": Color("#D4A017"), "ch": Color("#9A6B43"),
 }
 const BADGE_SIZE := 72.0
 const REWARD_ICON_SIZE := 30.0

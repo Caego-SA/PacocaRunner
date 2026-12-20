@@ -1,6 +1,6 @@
 class_name WordBank
 extends RefCounted
-## Banco de palavras dos desafios de ortografia (s, ss, ç, z, j, g, r, rr).
+## Banco de palavras dos desafios de ortografia (s, ss, ç, z, j, g, r, rr, x, ch).
 ## Cada palavra tem uma lacuna "_", a resposta certa e duas erradas.
 ## As erradas foram escolhidas para nunca formar outra palavra que exista
 ## (nada de caça/casa, preso/preço, caro/carro).
@@ -10,7 +10,7 @@ const BLANK := "_"
 ## Como a lacuna aparece na tela.
 const BLANK_DISPLAY := "__"
 ## Grafias que podem aparecer como opção.
-const ALLOWED := ["s", "ss", "ç", "z", "j", "g", "r", "rr"]
+const ALLOWED := ["s", "ss", "ç", "z", "j", "g", "r", "rr", "x", "ch"]
 ## Quantas palavras recentes não podem se repetir.
 const RECENT_LIMIT := 12
 
@@ -83,6 +83,27 @@ const WORDS := [
 	["bu_o", "rr", "r", "s"],
 	["a_oz", "rr", "r", "s"],
 	["te_a", "rr", "ss", "z"],
+	# x, ch
+	["_ícara", "x", "ch", "s"],
+	["abaca_i", "x", "ch", "s"],
+	["pei_e", "x", "ch", "s"],
+	["cai_a", "x", "ch", "ss"],
+	["bru_a", "x", "ch", "s"],
+	["amei_a", "x", "ch", "s"],
+	["en_ame", "x", "ch", "s"],
+	["li_o", "x", "ch", "j"],
+	["me_erica", "x", "ch", "s"],
+	["pu_ar", "x", "ch", "s"],
+	["_uva", "ch", "x", "s"],
+	["_ocolate", "ch", "x", "s"],
+	["_ave", "ch", "x", "s"],
+	["_inelo", "ch", "x", "s"],
+	["fle_a", "ch", "x", "s"],
+	["bola_a", "ch", "x", "s"],
+	["mo_ila", "ch", "x", "s"],
+	["_apéu", "ch", "x", "s"],
+	["ca_orro", "ch", "x", "s"],
+	["ca_oeira", "ch", "x", "s"],
 ]
 
 
@@ -142,7 +163,7 @@ func make_challenge(index: int) -> Challenge:
 
 
 ## Páginas do álbum de palavras: uma por grafia, nesta ordem.
-const ALBUM_RULES: Array[String] = ["s", "ss", "ç", "z", "g", "j", "r", "rr"]
+const ALBUM_RULES: Array[String] = ["s", "ss", "ç", "z", "g", "j", "r", "rr", "x", "ch"]
 
 
 ## Palavras completas (em maiúsculas) cuja resposta é a grafia `rule`.

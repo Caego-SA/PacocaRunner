@@ -200,7 +200,7 @@ func test_word_bank_entries() -> void:
 		var options: Array[String] = []
 		for k in range(1, 4):
 			var option: String = entry[k]
-			check(option in Words.ALLOWED, "%s: opção %s fora de s, ss, ç, z, j, g, r, rr" % [pattern, option])
+			check(option in Words.ALLOWED, "%s: opção %s fora de s, ss, ç, z, j, g, r, rr, x, ch" % [pattern, option])
 			check(option not in options, "%s: opção %s repetida" % [pattern, option])
 			options.append(option)
 		if entry[1] not in answers:
