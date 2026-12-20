@@ -308,6 +308,27 @@ def sfx_wrong():
     return layer([(honk(330, 300, 0.2), 0.0), (honk(250, 190, 0.42), 0.2)]) * 0.8
 
 
+# Cenoura: só tons, sem ruído (não mexe no sorteio dos outros sons e da música).
+def sfx_boost():
+    # "zuuum" subindo com acorde brilhante, de turbo de desenho
+    seconds = 0.7
+    t = timeline(seconds)
+    phase = sweep(180, 900, seconds, 0.7)
+    saw = 2 * ((phase / (2 * np.pi)) % 1.0) - 1
+    zoom = lowpass(saw, 2500) * envelope(len(t), 0.02, 0.5) * 0.6
+    chord = layer([(bell(midi_hz(n), 0.5, 0.12) * 0.5, 0.25 + i * 0.05) for i, n in enumerate((79, 83, 86, 91))])
+    return layer([(zoom, 0.0), (chord, 0.0)])
+
+
+def sfx_smash():
+    # pancada seca descendo, de obstáculo voando longe
+    seconds = 0.35
+    t = timeline(seconds)
+    thud = np.sin(sweep(260, 60, seconds, 0.4)) * envelope(len(t), 0.001, 0.07)
+    knock = np.sign(np.sin(sweep(700, 300, 0.08))) * envelope(int(0.08 * RATE), 0.001, 0.02) * 0.4
+    return layer([(thud, 0.0), (lowpass(knock, 3000), 0.0)])
+
+
 SFX = {
     "coin": sfx_coin,
     "jump": sfx_jump,
@@ -322,6 +343,8 @@ SFX = {
     "challenge": sfx_challenge,
     "correct": sfx_correct,
     "wrong": sfx_wrong,
+    "boost": sfx_boost,
+    "smash": sfx_smash,
 }
 
 

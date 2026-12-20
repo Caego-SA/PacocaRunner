@@ -155,6 +155,38 @@ max_value = 1.0
 value = 1.0
 show_percentage = false
 
+[node name="BoostPill" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+offset_left = 24.0
+offset_top = 230.0
+offset_right = 204.0
+offset_bottom = 278.0
+theme_override_styles/panel = SubResource("Style_pill")
+
+[node name="Row" type="HBoxContainer" parent="BoostPill"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="BoostLabel" type="Label" parent="BoostPill/Row"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("3_body")
+theme_override_font_sizes/font_size = 22
+text = "Turbo"
+
+[node name="BoostBar" type="ProgressBar" parent="BoostPill/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_styles/background = SubResource("Style_bar_back")
+theme_override_styles/fill = SubResource("Style_bar_fill")
+max_value = 1.0
+value = 1.0
+show_percentage = false
+
 [node name="WordsPill" type="PanelContainer" parent="."]
 anchors_preset = 1
 anchor_left = 1.0

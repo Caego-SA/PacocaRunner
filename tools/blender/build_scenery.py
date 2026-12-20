@@ -68,6 +68,13 @@ CLIFF = "#8A8076"
 POOL = "#4F9CB8"
 FOAM = "#EAF6FA"
 SIGN_WOOD = "#8A5A32"
+# degradês das copas e das pedras (sombra embaixo, sol em cima)
+LEAF_SHADE = "#3F7F3D"
+LEAF_SUN = "#94C862"
+FOREST_SHADE = "#3A7A3C"
+FOREST_SUN = "#8CC45A"
+ARAUCARIA_SHADE = "#356B3A"
+ARAUCARIA_SUN = "#7DB050"
 
 
 def rgb(h):
@@ -146,6 +153,79 @@ class Builder:
         tris = sum(len(p.vertices) - 2 for p in mesh.polygons)
         print("%-12s %5d triângulos" % (self.name, tris))
         return obj
+
+
+def _mix(a, b, t):
+    ca, cb = rgb(a), rgb(b)
+    t = max(0.0, min(1.0, t))
+    return [ca[i] + (cb[i] - ca[i]) * t for i in range(3)] + [1.0]
+
+
+def _lobes(rnd, count, strength):
+    """Direções e pesos de calombos ao acaso, para deformar esferas sem ruído fino."""
+    out = []
+    for _ in range(count):
+        d = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.6, 1))).normalized()
+        out.append((d, rnd.uniform(-strength, strength)))
+    return out
+
+
+def _bulge(direction, lobes):
+    return 1.0 + sum(w * max(0.0, direction.dot(d)) ** 3 for d, w in lobes)
+
+
+def _paint_gradient(b, verts, z0, z1, low, high, top=None, top_from=0.7, rnd=None, jitter=0.0):
+    """Pinta cada vértice com um degradê de baixo (escuro) para cima (claro).
+    Com `top`, as faces viradas para o céu puxam para essa cor (musgo, luz)."""
+    vset = set(verts)
+    for f in {f for v in verts for f in v.link_faces}:
+        f.smooth = True
+        for loop in f.loops:
+            v = loop.vert
+            if v not in vset:
+                continue
+            t = (v.co.z - z0) / max(z1 - z0, 0.001)
+            if rnd is not None and jitter:
+                t += rnd.uniform(-jitter, jitter)
+            c = _mix(low, high, t)
+            if top is not None:
+                n = v.normal.z
+                if n > top_from:
+                    k = min(1.0, (n - top_from) / (1.0 - top_from) * 1.6)
+                    ct = rgb(top)
+                    c = [c[i] + (ct[i] - c[i]) * k for i in range(3)] + [1.0]
+            loop[b.color] = c
+
+
+def _leaf_clump(b, center, radii, rnd, low, high, segments=10, rings=7):
+    """Tufo de folhas: esfera com calombos, mais clara em cima e escura embaixo."""
+    res = bmesh.ops.create_uvsphere(b.bm, u_segments=segments, v_segments=rings, radius=1.0)
+    verts = res["verts"]
+    lobes = _lobes(rnd, 6, 0.28)
+    for v in verts:
+        d = v.co.normalized()
+        v.co = d * _bulge(d, lobes)
+        if v.co.z < -0.55:
+            v.co.z = -0.55 + (v.co.z + 0.55) * 0.4
+    m = Matrix.LocRotScale(Vector(center), Euler((0, 0, rnd.uniform(0, 6.28))), Vector(radii))
+    bmesh.ops.transform(b.bm, matrix=m, verts=verts)
+    bmesh.ops.recalc_face_normals(b.bm, faces=list({f for v in verts for f in v.link_faces}))
+    b.bm.normal_update()
+    _paint_gradient(b, verts, center[2] - radii[2] * 0.8, center[2] + radii[2] * 0.9, low, high, rnd=rnd, jitter=0.06)
+    return verts
+
+
+def _branch(b, start, end, r0, r1, color, segments=6):
+    """Galho reto de `start` até `end`."""
+    s, e = Vector(start), Vector(end)
+    d = e - s
+    res = bmesh.ops.create_cone(b.bm, cap_ends=True, segments=segments, radius1=r0, radius2=r1, depth=d.length)
+    rot = Vector((0, 0, 1)).rotation_difference(d.normalized()).to_matrix().to_4x4()
+    m = Matrix.Translation(s) @ rot @ Matrix.Translation((0, 0, d.length / 2))
+    verts = b._add(res["verts"], color, m)
+    for f in {f for v in verts for f in v.link_faces}:
+        f.smooth = True
+    return verts
 
 
 # ---------------------------------------------------------------- peças
@@ -278,13 +358,18 @@ def _palm_frond(b, rnd, top, angle, length, droop, lift, index):
 
 
 def tree(seed=5):
+    """Árvore do calçadão: tronco com dois galhos e copa de tufos com degradê."""
     rnd = random.Random(seed)
     b = Builder("Tree")
-    b.cylinder((0, 0, 0), 0.25, 0.18, 2.2, TRUNK_DARK, segments=7)
-    for _ in range(5):
-        c = (rnd.uniform(-0.8, 0.8), rnd.uniform(-0.8, 0.8), rnd.uniform(2.8, 3.8))
-        r = rnd.uniform(1.0, 1.4)
-        b.sphere(c, (r, r, r * 0.9), rnd.choice((LEAF, LEAF_LIGHT, LEAF)), segments=10, rings=7)
+    trunk = b.cylinder((0, 0, 0), 0.26, 0.17, 2.4, TRUNK_DARK, segments=8, smooth=True)
+    _paint_gradient(b, trunk, 0, 2.4, TRUNK_DARK, TRUNK)
+    for a in (0.6, 3.4):
+        _branch(b, (0, 0, 1.9), (math.cos(a) * 0.9, math.sin(a) * 0.9, 3.0), 0.11, 0.06, TRUNK_DARK)
+    clumps = [((0, 0, 3.7), 1.45), ((0.85, 0.3, 3.2), 1.1), ((-0.8, -0.2, 3.25), 1.1),
+              ((0.2, -0.8, 3.0), 1.0), ((-0.2, 0.8, 3.1), 1.0), ((0.1, 0.1, 4.5), 0.95)]
+    for c, r in clumps:
+        c = (c[0] + rnd.uniform(-0.1, 0.1), c[1] + rnd.uniform(-0.1, 0.1), c[2])
+        _leaf_clump(b, c, (r, r, r * 0.85), rnd, LEAF_SHADE, LEAF_SUN)
     return b.finish()
 
 
@@ -404,40 +489,58 @@ def hills():
 
 # ---------------------------------------------------------------- floresta
 def forest_tree(name, seed, height, crown):
-    """Árvore da mata atlântica: tronco alto e copa de bolas escuras."""
+    """Árvore da mata atlântica: tronco alto com sapopemas, galhos abertos
+    e copa larga de tufos (escuros por baixo, iluminados em cima)."""
     rnd = random.Random(seed)
     b = Builder(name)
-    b.cylinder((0, 0, 0), 0.38, 0.22, height, BARK_DARK, segments=8)
-    # raízes de apoio na base
+    trunk = b.cylinder((0, 0, 0), 0.36, 0.2, height, BARK_DARK, segments=9, smooth=True)
+    _paint_gradient(b, trunk, 0, height, BARK_DARK, BARK)
+    # sapopemas (raízes em aba) na base
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + rnd.uniform(-0.2, 0.2)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        _branch(b, d * 0.15 + Vector((0, 0, 1.0)), d * 0.75 + Vector((0, 0, -0.05)), 0.12, 0.07, BARK_DARK, segments=5)
+    # galhos abrindo para a copa
+    tips = []
     for k in range(4):
-        a = k * math.pi / 2 + 0.3
-        b.cylinder((math.cos(a) * 0.3, math.sin(a) * 0.3, 0), 0.16, 0.05, 0.8, BARK, segments=5,
-                   rot=(math.degrees(math.sin(a)) * 0.5 - 20 * math.sin(a), 20 * math.cos(a), 0))
-    # galhos e copa
-    for k in range(crown):
+        a = k * math.pi / 2 + rnd.uniform(-0.3, 0.3)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        z = height * rnd.uniform(0.72, 0.85)
+        tip = d * rnd.uniform(1.3, 1.8) + Vector((0, 0, height + rnd.uniform(-0.2, 0.4)))
+        _branch(b, (0, 0, z), tuple(tip), 0.13, 0.06, BARK_DARK)
+        tips.append(tip)
+    # copa: um tufo por galho, um no topo e o resto em volta
+    spots = [t + Vector((0, 0, 0.35)) for t in tips] + [Vector((0, 0, height + 0.9))]
+    while len(spots) < crown:
         a = rnd.uniform(0, 2 * math.pi)
-        d = rnd.uniform(0.4, 1.5)
-        z = height + rnd.uniform(-0.9, 0.9)
-        r = rnd.uniform(1.1, 1.7)
-        b.sphere((math.cos(a) * d, math.sin(a) * d, z), (r, r, r * 0.75),
-                 rnd.choice((FOREST_LEAF, FOREST_LEAF_DARK, FOREST_LEAF_LIGHT, FOREST_LEAF)), segments=9, rings=6)
+        d = rnd.uniform(0.6, 1.9)
+        spots.append(Vector((math.cos(a) * d, math.sin(a) * d, height + rnd.uniform(-0.4, 1.0))))
+    for s in spots:
+        r = rnd.uniform(1.05, 1.5)
+        _leaf_clump(b, tuple(s), (r, r, r * 0.72), rnd, FOREST_SHADE, FOREST_SUN, segments=9, rings=6)
     return b.finish()
 
 
 def araucaria(seed=21):
-    """Araucária: tronco reto e copa em taça, com tufos nas pontas dos galhos."""
+    """Araucária: tronco reto e copa em taça, com galhos que sobem nas pontas
+    e tufos achatados de agulhas (escuros por baixo, claros em cima)."""
     rnd = random.Random(seed)
     b = Builder("Araucaria")
     height = 8.5
-    b.cylinder((0, 0, 0), 0.3, 0.16, height, BARK, segments=8)
-    for layer, (z, reach) in enumerate(((height - 1.6, 2.6), (height - 0.7, 2.9), (height, 2.2))):
-        for k in range(6):
-            a = k * math.pi / 3 + layer * 0.5 + rnd.uniform(-0.15, 0.15)
+    trunk = b.cylinder((0, 0, 0), 0.3, 0.15, height + 0.3, BARK, segments=9, smooth=True)
+    _paint_gradient(b, trunk, 0, height, BARK_DARK, BARK)
+    layers = ((height - 1.9, 2.5, 7), (height - 1.0, 2.9, 7), (height - 0.2, 2.4, 6), (height + 0.4, 1.3, 4))
+    for layer, (z, reach, count) in enumerate(layers):
+        for k in range(count):
+            a = k * 2 * math.pi / count + layer * 0.45 + rnd.uniform(-0.15, 0.15)
             d = Vector((math.cos(a), math.sin(a), 0))
-            tip = Vector((0, 0, z)) + d * reach + Vector((0, 0, 0.6))
-            b.cylinder((0, 0, z), 0.07, 0.04, reach * 1.05, BARK_DARK, segments=4,
-                       rot=(-math.degrees(math.atan2(d.y, 1)) * 0, 75, math.degrees(a)))
-            b.sphere(tuple(tip), (0.75, 0.75, 0.35), FOREST_LEAF_DARK if k % 2 else FOREST_LEAF, segments=8, rings=4)
+            elbow = Vector((0, 0, z)) + d * reach * 0.75 + Vector((0, 0, 0.15))
+            tip = Vector((0, 0, z)) + d * reach + Vector((0, 0, 0.75))
+            _branch(b, (0, 0, z), tuple(elbow), 0.08, 0.06, BARK_DARK, segments=5)
+            _branch(b, tuple(elbow), tuple(tip), 0.06, 0.04, BARK_DARK, segments=5)
+            r = rnd.uniform(0.72, 0.85)
+            _leaf_clump(b, tuple(tip + Vector((0, 0, 0.05))), (r, r, 0.32), rnd, ARAUCARIA_SHADE, ARAUCARIA_SUN,
+                        segments=9, rings=5)
     return b.finish()
 
 
@@ -464,24 +567,32 @@ def fern(seed=31):
     return b.finish()
 
 
-def _rock(b, center, radii, rnd, colors=(ROCK, ROCK_DARK, ROCK_LIGHT), moss=True):
-    """Pedra facetada: esfera de poucos lados com os vértices puxados ao acaso."""
-    res = bmesh.ops.create_icosphere(b.bm, subdivisions=1, radius=1.0)
+def _rock(b, center, radii, rnd, colors=(ROCK, ROCK_DARK, ROCK_LIGHT), moss=True, detail=3):
+    """Pedra arredondada: esfera com calombos largos, base achatada no chão,
+    degradê do escuro (embaixo) para o claro (em cima) e musgo no topo."""
+    res = bmesh.ops.create_icosphere(b.bm, subdivisions=detail, radius=1.0)
     verts = res["verts"]
+    lobes = _lobes(rnd, 7, 0.22)
+    cut = rnd.uniform(0.7, 0.85)  # topo levemente aplainado, como pedra de rio
     for v in verts:
-        v.co *= rnd.uniform(0.82, 1.12)
-        if v.co.z < -0.2:
-            v.co.z = -0.2
+        d = v.co.normalized()
+        v.co = d * _bulge(d, lobes)
+        if v.co.z > cut:
+            v.co.z = cut + (v.co.z - cut) * 0.35
+        if v.co.z < -0.25:
+            v.co.z = -0.25
     m = Matrix.LocRotScale(Vector(center), Euler((0, 0, rnd.uniform(0, 6.28))), Vector(radii))
     bmesh.ops.transform(b.bm, matrix=m, verts=verts)
-    faces = {f for v in verts for f in v.link_faces}
-    for f in faces:
-        f.smooth = False
-        up = f.normal.z if f.normal.length > 0 else 0
-        c = MOSS if moss and f.calc_center_median().z > center[2] + radii[2] * 0.45 and rnd.random() < 0.7 \
-            else rnd.choice(colors)
-        for loop in f.loops:
-            loop[b.color] = rgb(c)
+    bmesh.ops.recalc_face_normals(b.bm, faces=list({f for v in verts for f in v.link_faces}))
+    b.bm.normal_update()
+    base, dark, light = colors
+    z0 = center[2] - radii[2] * 0.25
+    z1 = center[2] + radii[2] * cut
+    _paint_gradient(b, verts, z0, z1, dark, light, top=MOSS if moss else None, top_from=0.62, rnd=rnd, jitter=0.08)
+    # a base apoiada no chão fica chapada, sem degradê
+    for f in {f for v in verts for f in v.link_faces}:
+        if f.normal.z < -0.9:
+            f.smooth = False
 
 
 def rock_small(seed=41):
@@ -506,14 +617,22 @@ def cliff(seed=61):
     """Paredão de pedra do fundo da curva fechada na floresta (11,5 m de largura)."""
     rnd = random.Random(seed)
     b = Builder("Cliff")
-    b.box((0, -0.8, 3.2), (11.0, 1.6, 6.4), ROCK_DARK)
-    for k in range(7):
-        x = -5.2 + k * 1.75 + rnd.uniform(-0.2, 0.2)
-        h = rnd.uniform(5.5, 7.0)
-        _rock(b, (x, rnd.uniform(-0.3, 0.3), h / 2), (1.6, 1.5, h / 2 + 0.3), rnd)
+    wall = b.box((0, -0.8, 3.2), (11.0, 1.6, 6.4), CLIFF)
+    _paint_gradient(b, wall, 0, 6.4, ROCK_DARK, CLIFF)
+    for v in {f for v in wall for f in v.link_faces}:
+        v.smooth = False
+    # duas fileiras de blocos sobrepostos: grandes embaixo, menores em cima
     for k in range(6):
-        b.sphere((-5 + k * 2.0, rnd.uniform(-0.8, 0.2), rnd.uniform(7.0, 7.8)), (1.6, 1.5, 1.1),
-                 rnd.choice((FOREST_LEAF, FOREST_LEAF_DARK)), segments=8, rings=5)
+        x = -4.6 + k * 1.85 + rnd.uniform(-0.25, 0.25)
+        _rock(b, (x, rnd.uniform(-0.1, 0.3), 1.6), (rnd.uniform(1.3, 1.6), 1.2, rnd.uniform(1.9, 2.3)), rnd, detail=3)
+    for k in range(5):
+        x = -4.0 + k * 2.0 + rnd.uniform(-0.3, 0.3)
+        _rock(b, (x, rnd.uniform(-0.6, -0.2), 4.6), (rnd.uniform(1.3, 1.6), 1.1, rnd.uniform(1.5, 1.9)), rnd, detail=2)
+    for k in range(4):
+        _rock(b, (-4.5 + k * 3.0 + rnd.uniform(-0.4, 0.4), 1.1, 0.35), (0.7, 0.55, 0.45), rnd, detail=2)
+    for k in range(6):
+        _leaf_clump(b, (-5 + k * 2.0, rnd.uniform(-0.8, 0.2), rnd.uniform(7.0, 7.8)), (1.6, 1.5, 1.1), rnd,
+                    FOREST_SHADE, FOREST_SUN, segments=9, rings=6)
     return b.finish()
 
 
@@ -567,7 +686,7 @@ def mountains(seed=71):
     b.box((0, -4, 28), (18, 10, 56), CLIFF)
     for k in range(9):
         _rock(b, (rnd.choice((-1, 1)) * rnd.uniform(6, 9), 1.0 + rnd.uniform(-0.5, 0.5), rnd.uniform(6, 50)),
-              (2.5, 1.6, 4.0), rnd, colors=(CLIFF, ROCK_DARK, ROCK), moss=True)
+              (2.5, 1.6, 4.0), rnd, colors=(CLIFF, ROCK_DARK, ROCK), moss=True, detail=2)
     for k in range(22):
         side = -1 if k % 2 else 1
         b.sphere((side * rnd.uniform(10, 22), rnd.uniform(-2, 3), rnd.uniform(4, 60)), (5, 3.5, 4.2),
@@ -580,7 +699,7 @@ def mountains(seed=71):
     b._add(res["verts"], POOL, Matrix.Translation((0, 8, 0.5)))
     for k in range(10):
         a = k * math.pi / 9
-        _rock(b, (math.cos(a) * 11, 8 + math.sin(a) * 9, 0.8), (1.8, 1.4, 1.3), rnd, moss=False)
+        _rock(b, (math.cos(a) * 11, 8 + math.sin(a) * 9, 0.8), (1.8, 1.4, 1.3), rnd, moss=False, detail=2)
     return b.finish()
 
 
