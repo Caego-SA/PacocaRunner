@@ -7,6 +7,7 @@ const MSG_MENU := "Paçoca Adventure\n\nToque em Jogar ou aperte Espaço para co
 const MSG_PAUSED := "Pausado\n\nToque em II ou aperte Esc para continuar"
 const MSG_GAME_OVER := "%s\n%s\n\nPontos: %d · Recorde: %d\nDistância: %d m%s\n\nToque em Jogar ou aperte Espaço para correr de novo"
 const SPEED_LINES_FADE := 0.35 ## segundos para os riscos do turbo aparecerem ou sumirem
+const RAIN_FADE := 2.5 ## segundos para a chuva na tela aparecer ou sumir
 const MSG_BANK := "Biscoitos guardados: %d"
 const MSG_SHIELD := "Patinete: %d"
 const MSG_TOAST_WORD := "Nova palavra no álbum: %s"
@@ -62,6 +63,7 @@ const END_REASONS := {
 @onready var _spin_pill: PanelContainer = %SpinPill
 @onready var _spin_bar: ProgressBar = %SpinBar
 @onready var _speed_lines: ColorRect = %SpeedLines
+@onready var _rain: ColorRect = %Rain
 @onready var _words_label: Label = %WordsLabel
 @onready var _distance_label: Label = %DistanceLabel
 @onready var _challenge_panel: PanelContainer = %ChallengePanel
@@ -71,6 +73,7 @@ const END_REASONS := {
 var _missed_word := ""
 var _hide_tween: Tween
 var _lines_tween: Tween
+var _rain_tween: Tween
 var _toast_tween: Tween
 var _menu_box: VBoxContainer
 var _bank_label: Label
@@ -93,6 +96,9 @@ func _ready() -> void:
 	GameState.boost_changed.connect(_on_boost_changed)
 	GameState.spin_power_changed.connect(_on_spin_power_changed)
 	(_speed_lines.material as ShaderMaterial).set_shader_parameter(&"intensity", 0.0)
+	(_rain.material as ShaderMaterial).set_shader_parameter(&"intensity", 0.0)
+	GameState.biome_changed.connect(_on_biome_changed)
+	_on_biome_changed(GameState.biome)
 	GameState.challenge_shown.connect(_on_challenge_shown)
 	GameState.challenge_answered.connect(_on_challenge_answered)
 	SaveManager.high_score_changed.connect(_on_high_score_changed)
@@ -166,6 +172,25 @@ func _on_boost_changed(active: bool) -> void:
 		float(lines.get_shader_parameter(&"intensity")), 1.0 if active else 0.0, SPEED_LINES_FADE)
 	if not active:
 		_lines_tween.tween_callback(_speed_lines.hide)
+
+
+## Chuva na tela no calçadão com chuva: aparece e some aos poucos.
+func _on_biome_changed(biome: int) -> void:
+	var rainy := PatternGenerator.is_rainy(biome)
+	var rain := _rain.material as ShaderMaterial
+	var current := float(rain.get_shader_parameter(&"intensity"))
+	if _rain_tween:
+		_rain_tween.kill()
+	if rainy:
+		_rain.visible = true
+	elif is_zero_approx(current):
+		_rain.visible = false
+		return
+	_rain_tween = create_tween()
+	_rain_tween.tween_method(func(v: float) -> void: rain.set_shader_parameter(&"intensity", v),
+		current, 1.0 if rainy else 0.0, RAIN_FADE)
+	if not rainy:
+		_rain_tween.tween_callback(_rain.hide)
 
 
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:

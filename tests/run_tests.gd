@@ -265,7 +265,13 @@ func test_biome_by_distance() -> void:
 	check(Generator.biome_at(Generator.FOREST_DISTANCE) == Generator.Biome.FOREST, "floresta não começou")
 	check(Generator.biome_at(Generator.CITY_DISTANCE - 1.0) == Generator.Biome.FOREST, "floresta acabou cedo demais")
 	check(Generator.biome_at(Generator.CITY_DISTANCE) == Generator.Biome.CITY, "cidade não começou")
-	check(Generator.biome_at(Generator.CITY_DISTANCE * 3.0) == Generator.Biome.CITY, "cidade acabou")
+	check(Generator.biome_at(Generator.RAIN_DISTANCE - 1.0) == Generator.Biome.CITY, "cidade acabou cedo demais")
+	check(Generator.biome_at(Generator.RAIN_DISTANCE) == Generator.Biome.TOWN_RAIN, "chuva no calçadão não começou")
+	check(Generator.biome_at(Generator.RAIN_DISTANCE * 3.0) == Generator.Biome.TOWN_RAIN, "chuva acabou")
+	check(Generator.RAIN_DISTANCE > Generator.CITY_DISTANCE, "chuva antes da cidade")
+	check(Generator.scenery_of(Generator.Biome.TOWN_RAIN) == Generator.Biome.TOWN, "chuva deveria usar o calçadão")
+	check(Generator.scenery_of(Generator.Biome.CITY) == Generator.Biome.CITY, "cidade deveria usar as peças dela")
+	check(Generator.is_rainy(Generator.Biome.TOWN_RAIN) and not Generator.is_rainy(Generator.Biome.TOWN), "chuva só no calçadão molhado")
 	check(Generator.CITY_DISTANCE > Generator.FOREST_DISTANCE, "cidade antes da floresta")
 
 

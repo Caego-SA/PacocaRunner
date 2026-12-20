@@ -170,7 +170,7 @@ var rise := 0.0
 var turn := 0 ## -1 esquerda, 1 direita, 0 sem curva
 ## Desafio de ortografia deste segmento (null se não tiver).
 var challenge: WordBank.Challenge
-## Cenário do segmento (PatternGenerator.Biome): calçadão do rio, floresta ou centro.
+## Cenário do segmento (PatternGenerator.Biome): calçadão do rio, floresta, centro ou calçadão com chuva.
 var biome: int = PatternGenerator.Biome.TOWN
 ## Primeiro segmento do cenário: ganha o pórtico da trilha (floresta) ou o do centro.
 var biome_entry := false
@@ -232,11 +232,16 @@ func is_corner() -> bool:
 
 
 func is_forest() -> bool:
-	return biome == PatternGenerator.Biome.FOREST
+	return PatternGenerator.scenery_of(biome) == PatternGenerator.Biome.FOREST
 
 
 func is_city() -> bool:
-	return biome == PatternGenerator.Biome.CITY
+	return PatternGenerator.scenery_of(biome) == PatternGenerator.Biome.CITY
+
+
+## Calçadão do rio (com ou sem chuva).
+func is_town() -> bool:
+	return PatternGenerator.scenery_of(biome) == PatternGenerator.Biome.TOWN
 
 
 func is_special() -> bool:
@@ -645,7 +650,7 @@ func _add_box(size: Vector3, center: Vector3, material: Material, parent: Node3D
 
 ## Chão largo dos dois lados na floresta e no centro; no calçadão, só do lado das casas.
 func _wide_ground(side: float) -> bool:
-	return side == TOWN_SIDE or biome != PatternGenerator.Biome.TOWN
+	return side == TOWN_SIDE or not is_town()
 
 
 func _ground_width(side: float) -> float:

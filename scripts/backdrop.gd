@@ -3,6 +3,8 @@ extends Node3D
 ## os morros, a igreja e a ponte de treliça. Na floresta: a serra com a
 ## cachoeira do Piraí e o chão da mata. No centro da cidade: a silhueta dos
 ## prédios com janelas acesas, estrelas e a noite (céu, neblina e luz da lua).
+## No calçadão com chuva: o fundo do calçadão com céu nublado, neblina mais
+## perto, sol fraco e a rua molhada (rain_amount no toon).
 ## Acompanha a Paçoca só em X e Z, para ficar sempre longe e nunca ser
 ## alcançado. Troca de cenário com o sinal biome_changed do GameState: um
 ## fundo afunda e o outro sobe, e o céu escurece ou clareia junto.
@@ -54,6 +56,15 @@ const NIGHT_GROUND_BOTTOM := Color(0.06, 0.07, 0.15)
 const NIGHT_FOG := Color(0.13, 0.15, 0.3)
 const NIGHT_LIGHT_COLOR := Color(0.72, 0.8, 1.0)
 const NIGHT_LIGHT_ENERGY := 0.6
+## Chuva: céu cinza, neblina cinza mais perto e sol fraco e frio.
+const RAIN_SKY_TOP := Color(0.42, 0.47, 0.55)
+const RAIN_SKY_HORIZON := Color(0.66, 0.7, 0.75)
+const RAIN_GROUND_BOTTOM := Color(0.5, 0.54, 0.6)
+const RAIN_FOG := Color(0.62, 0.66, 0.72)
+const RAIN_FOG_END := 170.0
+const RAIN_LIGHT_COLOR := Color(0.86, 0.9, 0.96)
+const RAIN_LIGHT_ENERGY := 0.5
+const FLOOR_COLOR_RAIN := Color(0.27, 0.4, 0.47)
 const SWAP_TIME := 4.0 ## segundos da troca de fundo
 const SWAP_DEPTH := 120.0 ## quanto o fundo que sai afunda
 
@@ -64,11 +75,12 @@ var _city: Node3D
 ## Fundo de cada cenário (PatternGenerator.Biome -> Node3D).
 var _backdrops: Dictionary = {}
 var _sky: ProceduralSkyMaterial
-## Valores de dia, lidos da cena, para voltar da noite.
-var _day: Dictionary = {}
-var _night: Dictionary = {}
-## Quanto de noite está agora (0 dia, 1 noite).
-var _night_now := 0.0
+## Clima de cada cenário: céu, neblina, luz, chão e os parâmetros globais
+## night_amount e rain_amount. O dia vem da Game.tscn.
+var _moods: Dictionary = {}
+## Clima de agora (para a troca partir de onde está, mesmo no meio de outra).
+var _mood_now: Dictionary = {}
+var _mood_tween: Tween
 
 
 func _ready() -> void:
@@ -119,7 +131,7 @@ func _ready() -> void:
 		PatternGenerator.Biome.FOREST: _forest,
 		PatternGenerator.Biome.CITY: _city,
 	}
-	_read_day_and_night()
+	_read_moods()
 	_apply_biome(GameState.biome, false)
 	GameState.biome_changed.connect(_apply_biome.bind(true))
 
@@ -185,71 +197,96 @@ func _make_stars() -> MultiMeshInstance3D:
 	return stars
 
 
-## Guarda as cores e a luz do dia (da Game.tscn) e as da noite do centro.
-func _read_day_and_night() -> void:
+## Monta o clima de cada cenário. O dia (céu, neblina e sol) vem da Game.tscn.
+func _read_moods() -> void:
+	var day := {
+		"top": Color(), "horizon": Color(), "ground_bottom": Color(), "fog": Color(), "fog_end": 0.0,
+		"light_color": Color.WHITE, "light_energy": 1.0, "night": 0.0, "rain": 0.0, "floor": FLOOR_COLOR_TOWN,
+	}
 	if world_environment:
 		# cópia própria: o ambiente da Game.tscn é compartilhado entre as
 		# corridas e voltaria escuro depois de recomeçar no centro
 		var environment: Environment = world_environment.environment.duplicate(true)
 		world_environment.environment = environment
 		_sky = environment.sky.sky_material as ProceduralSkyMaterial
-		_day["fog"] = environment.fog_light_color
-		_night["fog"] = NIGHT_FOG
+		day.fog = environment.fog_light_color
+		day.fog_end = environment.fog_depth_end
 	if _sky:
-		_day["top"] = _sky.sky_top_color
-		_day["horizon"] = _sky.sky_horizon_color
-		_day["ground_bottom"] = _sky.ground_bottom_color
-		_night["top"] = NIGHT_SKY_TOP
-		_night["horizon"] = NIGHT_SKY_HORIZON
-		_night["ground_bottom"] = NIGHT_GROUND_BOTTOM
+		day.top = _sky.sky_top_color
+		day.horizon = _sky.sky_horizon_color
+		day.ground_bottom = _sky.ground_bottom_color
 	if sun:
-		_day["light_color"] = sun.light_color
-		_day["light_energy"] = sun.light_energy
-		_night["light_color"] = NIGHT_LIGHT_COLOR
-		_night["light_energy"] = NIGHT_LIGHT_ENERGY
+		day.light_color = sun.light_color
+		day.light_energy = sun.light_energy
+	var forest := day.duplicate()
+	forest.floor = FLOOR_COLOR_FOREST
+	var night := day.duplicate()
+	night.merge({
+		"top": NIGHT_SKY_TOP, "horizon": NIGHT_SKY_HORIZON, "ground_bottom": NIGHT_GROUND_BOTTOM,
+		"fog": NIGHT_FOG, "light_color": NIGHT_LIGHT_COLOR, "light_energy": NIGHT_LIGHT_ENERGY,
+		"night": 1.0, "floor": FLOOR_COLOR_CITY,
+	}, true)
+	var rain := day.duplicate()
+	rain.merge({
+		"top": RAIN_SKY_TOP, "horizon": RAIN_SKY_HORIZON, "ground_bottom": RAIN_GROUND_BOTTOM,
+		"fog": RAIN_FOG, "fog_end": RAIN_FOG_END, "light_color": RAIN_LIGHT_COLOR,
+		"light_energy": RAIN_LIGHT_ENERGY, "rain": 1.0, "floor": FLOOR_COLOR_RAIN,
+	}, true)
+	_moods = {
+		PatternGenerator.Biome.TOWN: day,
+		PatternGenerator.Biome.FOREST: forest,
+		PatternGenerator.Biome.CITY: night,
+		PatternGenerator.Biome.TOWN_RAIN: rain,
+	}
+	_mood_now = day.duplicate()
 
 
-## Mistura o dia e a noite (0 dia, 1 noite): céu, neblina, luz e o toon.
-func _set_night(amount: float) -> void:
-	_night_now = amount
-	RenderingServer.global_shader_parameter_set(&"night_amount", amount)
+## Aplica um clima: céu, neblina, luz, chão longe da pista e o toon.
+func _set_mood(mood: Dictionary) -> void:
+	_mood_now = mood
+	RenderingServer.global_shader_parameter_set(&"night_amount", mood.night)
+	RenderingServer.global_shader_parameter_set(&"rain_amount", mood.rain)
+	_floor_material.set_shader_parameter("albedo", mood.floor)
 	if _sky:
-		_sky.sky_top_color = _day.top.lerp(_night.top, amount)
-		_sky.sky_horizon_color = _day.horizon.lerp(_night.horizon, amount)
-		_sky.ground_horizon_color = _sky.sky_horizon_color
-		_sky.ground_bottom_color = _day.ground_bottom.lerp(_night.ground_bottom, amount)
+		_sky.sky_top_color = mood.top
+		_sky.sky_horizon_color = mood.horizon
+		_sky.ground_horizon_color = mood.horizon
+		_sky.ground_bottom_color = mood.ground_bottom
 	if world_environment:
-		world_environment.environment.fog_light_color = _day.fog.lerp(_night.fog, amount)
+		world_environment.environment.fog_light_color = mood.fog
+		world_environment.environment.fog_depth_end = mood.fog_end
 	if sun:
-		sun.light_color = _day.light_color.lerp(_night.light_color, amount)
-		sun.light_energy = lerpf(_day.light_energy, _night.light_energy, amount)
+		sun.light_color = mood.light_color
+		sun.light_energy = mood.light_energy
+
+
+## Mistura dois climas (t de 0 a 1), valor a valor.
+func _blend_mood(t: float, from: Dictionary, to: Dictionary) -> void:
+	var mixed := {}
+	for key: String in to:
+		mixed[key] = lerp(from[key], to[key], t)
+	_set_mood(mixed)
 
 
 func _apply_biome(biome: int, animate: bool) -> void:
-	var showing: Node3D = _backdrops.get(biome, _town)
-	var night := 1.0 if biome == PatternGenerator.Biome.CITY else 0.0
-	var floor_color := FLOOR_COLOR_TOWN
-	match biome:
-		PatternGenerator.Biome.FOREST:
-			floor_color = FLOOR_COLOR_FOREST
-		PatternGenerator.Biome.CITY:
-			floor_color = FLOOR_COLOR_CITY
+	var showing: Node3D = _backdrops.get(PatternGenerator.scenery_of(biome), _town)
+	var mood: Dictionary = _moods.get(biome, _moods[PatternGenerator.Biome.TOWN])
+	if _mood_tween:
+		_mood_tween.kill()
 	if not animate:
 		for backdrop: Node3D in _backdrops.values():
 			backdrop.visible = backdrop == showing
 			backdrop.position.y = 0.0 if backdrop == showing else -SWAP_DEPTH
-		_floor_material.set_shader_parameter("albedo", floor_color)
-		_set_night(night)
+		_set_mood(mood)
 		return
 	showing.visible = true
-	var tween := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
-	tween.tween_property(showing, "position:y", 0.0, SWAP_TIME)
+	_mood_tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	_mood_tween.tween_property(showing, "position:y", 0.0, SWAP_TIME)
 	for backdrop: Node3D in _backdrops.values():
 		if backdrop != showing and backdrop.visible:
-			tween.tween_property(backdrop, "position:y", -SWAP_DEPTH, SWAP_TIME)
-	tween.tween_method(_set_floor_color, _floor_material.get_shader_parameter("albedo"), floor_color, SWAP_TIME)
-	tween.tween_method(_set_night, _night_now, night, SWAP_TIME)
-	tween.chain().tween_callback(_hide_others.bind(showing))
+			_mood_tween.tween_property(backdrop, "position:y", -SWAP_DEPTH, SWAP_TIME)
+	_mood_tween.tween_method(_blend_mood.bind(_mood_now.duplicate(), mood), 0.0, 1.0, SWAP_TIME)
+	_mood_tween.chain().tween_callback(_hide_others.bind(showing))
 
 
 func _hide_others(showing: Node3D) -> void:
@@ -257,6 +294,3 @@ func _hide_others(showing: Node3D) -> void:
 		if backdrop != showing:
 			backdrop.hide()
 
-
-func _set_floor_color(color: Color) -> void:
-	_floor_material.set_shader_parameter("albedo", color)

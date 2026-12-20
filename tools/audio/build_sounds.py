@@ -6,6 +6,7 @@ Rodar com Python 3 e numpy (o ffmpeg é usado para gravar a música em OGG):
 Saídas:
     assets/audio/sfx/*.wav        efeitos curtos (mono, 44,1 kHz)
     assets/audio/music/corrida.ogg  música rock em loop (25,6 s, 150 bpm)
+    assets/audio/ambience/chuva.ogg barulho de chuva em loop (8 s), no calçadão com chuva
 
 Tudo é feito aqui, sem amostras de terceiros: dá para ajustar um som
 mexendo nos números e rodando de novo.
@@ -20,6 +21,7 @@ import numpy as np
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SFX_DIR = os.path.join(ROOT, "assets", "audio", "sfx")
 MUSIC_DIR = os.path.join(ROOT, "assets", "audio", "music")
+AMBIENCE_DIR = os.path.join(ROOT, "assets", "audio", "ambience")
 RATE = 44100
 BPM = 150
 BEAT = 60.0 / BPM
@@ -454,6 +456,39 @@ def build_music():
     return normalize(distort(normalize(out, 1.0) * 1.2, 1.3), 0.7)
 
 
+# ---------------------------------------------------------------- chuva
+RAIN_SECONDS = 8.0  # duração do loop do barulho de chuva
+RAIN_CROSSFADE = 1.0  # segundos misturados na emenda do loop
+RAIN_DROPS_PER_SECOND = 70
+
+
+def build_rain():
+    """Chuva em loop: chiado grave e agudo (ruído filtrado) e pingos soltos
+    batendo no chão. Os últimos segundos se misturam com o começo para o
+    loop não ter emenda."""
+    rng = np.random.default_rng(11)  # semente própria: não mexe nos outros sons
+    total = RAIN_SECONDS + RAIN_CROSSFADE
+    n = int(total * RATE)
+    white = rng.uniform(-1, 1, n)
+    low = lowpass(white, 900.0)
+    high = white - lowpass(white, 2500.0)
+    x = low * 1.6 + high * 0.35
+    # o volume respira devagar, como rajadas
+    t = np.arange(n) / RATE
+    x *= 0.85 + 0.15 * np.sin(2 * np.pi * t / RAIN_SECONDS * 2)
+    for _ in range(int(RAIN_DROPS_PER_SECOND * total)):
+        size = int(RATE * rng.uniform(0.004, 0.012))
+        start = rng.integers(0, n - size)
+        drop = rng.uniform(-1, 1, size) * np.exp(-np.arange(size) / (size / 4)) * rng.uniform(0.3, 1.0)
+        x[start:start + size] += drop
+    loop = int(RAIN_SECONDS * RATE)
+    fade = n - loop
+    ramp = np.linspace(0.0, 1.0, fade)
+    out = x[:loop].copy()
+    out[:fade] = out[:fade] * ramp + x[loop:] * (1 - ramp)
+    return normalize(out, 0.7)
+
+
 def write_ogg(path, x):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp.wav"
@@ -474,6 +509,9 @@ def main():
     path = os.path.join(MUSIC_DIR, "corrida.ogg")
     write_ogg(path, build_music())
     print("música:", os.path.relpath(path, ROOT))
+    path = os.path.join(AMBIENCE_DIR, "chuva.ogg")
+    write_ogg(path, build_rain())
+    print("ambiente:", os.path.relpath(path, ROOT))
 
 
 if __name__ == "__main__":
