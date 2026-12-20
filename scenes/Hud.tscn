@@ -198,6 +198,42 @@ theme_override_styles/hover = SubResource("Style_button")
 theme_override_styles/pressed = SubResource("Style_button_pressed")
 text = "II"
 
+[node name="ChallengePanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -270.0
+offset_top = 160.0
+offset_right = 270.0
+offset_bottom = 290.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("Style_message")
+
+[node name="Column" type="VBoxContainer" parent="ChallengePanel"]
+layout_mode = 2
+theme_override_constants/separation = -6
+alignment = 1
+
+[node name="ChallengeHint" type="Label" parent="ChallengePanel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.851, 0.6, 1)
+theme_override_fonts/font = ExtResource("3_body")
+theme_override_font_sizes/font_size = 24
+text = "Complete a palavra"
+horizontal_alignment = 1
+
+[node name="ChallengeWord" type="Label" parent="ChallengePanel/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("2_title")
+theme_override_font_sizes/font_size = 72
+text = "PA__OCA"
+horizontal_alignment = 1
+
 [node name="MessagePanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 anchors_preset = 14

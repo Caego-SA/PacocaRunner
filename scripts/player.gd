@@ -263,6 +263,10 @@ func _on_area_entered(area: Area3D) -> void:
 			_fall_into_pit()
 		else:
 			_die("crash")
+	elif area.is_in_group("gates"):
+		# só o portão da faixa da Paçoca conta; o errado a segura
+		if not area.resolve(lane):
+			_die("wrong")
 	elif area.is_in_group("coins") and area.has_method("collect"):
 		area.collect()
 	elif area.is_in_group("magnets") and area.has_method("collect"):

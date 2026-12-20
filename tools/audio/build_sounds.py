@@ -285,6 +285,29 @@ def sfx_tap():
     return np.sin(2 * np.pi * 1200 * t) * envelope(len(t), 0.001, 0.012)
 
 
+# Desafio de ortografia: só tons, sem ruído, para não mexer no sorteio
+# (semente fixa) dos outros sons e da música.
+def sfx_challenge():
+    # "plim-plom?" de pergunta: duas notas de marimba, a segunda mais alta
+    return layer([(marimba(midi_hz(79), 0.25), 0.0), (marimba(midi_hz(84), 0.45), 0.13)])
+
+
+def sfx_correct():
+    # acertou: arpejo de sininhos subindo até a oitava
+    notes = [76, 80, 83, 88]
+    return layer([(bell(midi_hz(note), 0.4, 0.1) * (0.75 + 0.08 * i), i * 0.075) for i, note in enumerate(notes)])
+
+
+def sfx_wrong():
+    # errou: "bééén" descendo, de buzina de programa de auditório
+    def honk(f0, f1, seconds):
+        t = timeline(seconds)
+        phase = sweep(f0, f1, seconds)
+        tone = np.sign(np.sin(phase)) * 0.5 + np.sin(phase) * 0.5
+        return lowpass(tone, 1800) * envelope(len(t), 0.01, seconds * 0.8, 0.0, 0.05)
+    return layer([(honk(330, 300, 0.2), 0.0), (honk(250, 190, 0.42), 0.2)]) * 0.8
+
+
 SFX = {
     "coin": sfx_coin,
     "jump": sfx_jump,
@@ -296,6 +319,9 @@ SFX = {
     "crash": sfx_crash,
     "record": sfx_record,
     "tap": sfx_tap,
+    "challenge": sfx_challenge,
+    "correct": sfx_correct,
+    "wrong": sfx_wrong,
 }
 
 

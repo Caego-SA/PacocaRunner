@@ -6,9 +6,14 @@ const SEGMENT_SCENE := preload("res://scenes/TrackSegment.tscn")
 const LOOKAHEAD := 170.0 ## metros de pista prontos à frente
 const SAFE_SEGMENTS := 3 ## retas vazias no começo da corrida
 const KEEP_BEHIND := 1 ## segmentos mantidos atrás da Paçoca
+## A palavra do desafio aparece quando faltam uns segundos até os portões.
+const CHALLENGE_ANNOUNCE_TIME := 5.0
 
 var _segments: Array[TrackSegment] = []
 var _generator := PatternGenerator.new()
+var _word_bank := WordBank.new(_generator.rng)
+## Segmentos com desafio que ainda não apareceram na tela.
+var _pending_challenges: Array[TrackSegment] = []
 var _current: TrackSegment
 var _net_turn := 0
 var _height := 0.0
@@ -31,12 +36,19 @@ func on_player_segment_entered(segment: TrackSegment) -> void:
 	_current = segment
 	_trim_behind()
 	_fill_ahead()
+	_announce_challenges()
 
 
 func _fill_ahead() -> void:
 	while _length_ahead() < LOOKAHEAD:
 		var kind := _generator.next_segment_kind(_last_kind, _net_turn, _height, GameState.difficulty())
-		_append(kind, false)
+		var has_items := kind == PatternGenerator.Segment.STRAIGHT or PatternGenerator.is_curve(kind)
+		if has_items and _generator.roll_challenge(kind == PatternGenerator.Segment.STRAIGHT):
+			_append(kind, false, _word_bank.pick())
+			# reta vazia depois dos portões, para respirar antes do próximo obstáculo
+			_append(PatternGenerator.Segment.STRAIGHT, true)
+		else:
+			_append(kind, false)
 
 
 func _length_ahead() -> float:
@@ -47,7 +59,7 @@ func _length_ahead() -> float:
 	return total
 
 
-func _append(kind: int, empty: bool) -> void:
+func _append(kind: int, empty: bool, challenge: WordBank.Challenge = null) -> void:
 	var segment: TrackSegment = SEGMENT_SCENE.instantiate()
 	add_child(segment)
 	var start_offset := 0.0
@@ -57,7 +69,9 @@ func _append(kind: int, empty: bool) -> void:
 		previous.next = segment
 		if previous.is_corner():
 			start_offset = TrackSegment.ROAD_WIDTH / 2.0
-	segment.setup(kind, start_offset, _generator, GameState.difficulty(), empty)
+	segment.setup(kind, start_offset, _generator, GameState.difficulty(), empty, challenge)
+	if challenge:
+		_pending_challenges.append(segment)
 	_net_turn += segment.turn
 	_height += segment.rise
 	_last_kind = kind
@@ -70,3 +84,22 @@ func _trim_behind() -> void:
 		var old: TrackSegment = _segments.pop_front()
 		old.queue_free()
 		index -= 1
+
+
+## Mostra a palavra quando os portões estão a menos de CHALLENGE_ANNOUNCE_TIME
+## segundos da Paçoca (contando do começo do segmento atual).
+func _announce_challenges() -> void:
+	var index := _segments.find(_current)
+	while not _pending_challenges.is_empty():
+		var target: TrackSegment = _pending_challenges[0]
+		var target_index := _segments.find(target)
+		if target_index < 0:
+			_pending_challenges.pop_front()
+			continue
+		var ahead := TrackSegment.GATE_DISTANCE
+		for i in range(maxi(index, 0), target_index):
+			ahead += _segments[i].length
+		if target_index > index and ahead > GameState.speed * CHALLENGE_ANNOUNCE_TIME:
+			return
+		_pending_challenges.pop_front()
+		GameState.show_challenge(target.challenge)

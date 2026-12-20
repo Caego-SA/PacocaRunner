@@ -45,10 +45,16 @@ const MAX_NET_TURN := 2
 ## Ímã de petiscos: no máximo um a cada MAGNET_MIN_GAP trechos com itens.
 const MAGNET_MIN_GAP := 6
 const MAGNET_CHANCE := 0.15 ## chance por trecho depois do intervalo mínimo
+## Desafio de ortografia: o primeiro cedo, depois no máximo um a cada
+## CHALLENGE_MIN_GAP trechos com itens.
+const CHALLENGE_FIRST_GAP := 2
+const CHALLENGE_MIN_GAP := 5
+const CHALLENGE_CHANCE := 0.5 ## chance por reta depois do intervalo mínimo
 
 var rng := RandomNumberGenerator.new()
 
 var _chunks_since_magnet := 0
+var _chunks_since_challenge := CHALLENGE_MIN_GAP - CHALLENGE_FIRST_GAP
 
 
 func _init(seed_value: int = 0) -> void:
@@ -147,6 +153,18 @@ func rows_for_chunk(difficulty: float) -> int:
 
 ## Decide se o trecho que está sendo montado ganha um ímã de petiscos.
 ## Chamar uma vez por trecho com itens.
+## Conta um trecho com itens e diz se ele vira desafio de ortografia.
+## can_place: só retas recebem os portões.
+func roll_challenge(can_place: bool) -> bool:
+	_chunks_since_challenge += 1
+	if not can_place or _chunks_since_challenge < CHALLENGE_MIN_GAP:
+		return false
+	if rng.randf() < CHALLENGE_CHANCE:
+		_chunks_since_challenge = 0
+		return true
+	return false
+
+
 func roll_magnet() -> bool:
 	_chunks_since_magnet += 1
 	if _chunks_since_magnet < MAGNET_MIN_GAP:
