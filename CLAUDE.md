@@ -27,6 +27,7 @@ materials/       materiais .tres que usam os shaders
 assets/          models (.glb), audio, textures, fonts
 tests/           testes de lógica pura (run_tests.gd, sem dependências)
 tools/blender/   scripts que geram modelos (build_pacoca.py → pacoca.glb, build_scenery.py → scenery.glb)
+tools/icons/     render_icons.gd → ícone do jogo e do Android (assets/icons/)
 tools/audio/     build_sounds.py → efeitos (assets/audio/sfx/*.wav) e música (assets/audio/music/corrida.ogg) por síntese
 ```
 
@@ -49,6 +50,7 @@ godot --headless --import                      # importa os assets
 godot --headless --quit-after 60               # roda o jogo por 60 frames e mostra erros
 godot --headless -s tests/run_tests.gd         # testes de lógica (sai com código 1 se falhar)
 godot --headless --export-release "Web"        # também "Linux" e "Windows"
+godot --headless --export-debug "Android" build/android/PacocaAdventure.apk  # APK de teste (precisa do Android SDK, JDK 17 e chave de teste)
 ```
 Antes de abrir PR: rodar o import, os testes e o jogo headless sem nenhum `SCRIPT ERROR`.
 Lógica que não depende de nós (sorteio, pontuação) vai em classes `RefCounted` testáveis, como `PatternGenerator`.

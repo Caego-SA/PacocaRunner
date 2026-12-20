@@ -10,6 +10,7 @@ config/name="Paçoca Adventure"
 config/description="Endless runner 3D em estilo cartoon pintado com a Paçoca, uma bulldog francesa, pelas ruas de Joinville."
 run/main_scene="res://scenes/Game.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
+config/icon="res://assets/icons/icon.png"
 
 [autoload]
 
