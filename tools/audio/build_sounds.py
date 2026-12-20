@@ -5,7 +5,7 @@ Rodar com Python 3 e numpy (o ffmpeg é usado para gravar a música em OGG):
 
 Saídas:
     assets/audio/sfx/*.wav        efeitos curtos (mono, 44,1 kHz)
-    assets/audio/music/corrida.ogg  música em loop (32 s, 120 bpm)
+    assets/audio/music/corrida.ogg  música rock em loop (25,6 s, 150 bpm)
 
 Tudo é feito aqui, sem amostras de terceiros: dá para ajustar um som
 mexendo nos números e rodando de novo.
@@ -21,7 +21,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SFX_DIR = os.path.join(ROOT, "assets", "audio", "sfx")
 MUSIC_DIR = os.path.join(ROOT, "assets", "audio", "music")
 RATE = 44100
-BPM = 120
+BPM = 150
 BEAT = 60.0 / BPM
 OGG_QUALITY = "4"  # qualidade do Vorbis (0 a 10)
 RNG = np.random.default_rng(7)  # semente fixa: o mesmo som a cada execução
@@ -147,25 +147,67 @@ def pluck(freq, seconds, brightness=0.5, decay=0.996):
     return out * envelope(n, 0.001, seconds, release=0.02)
 
 
-def soft_bass(freq, seconds):
+def distort(x, drive):
+    """Saturação suave (tanh), como um amplificador de guitarra no talo."""
+    return np.tanh(x * drive) / np.tanh(drive)
+
+
+def power_chord(root, seconds, muted=False):
+    """Guitarra distorcida tocando quinta e oitava (power chord).
+
+    muted: abafada com a palma da mão, curtinha e mais grave (estrofe)."""
+    notes = (root, root + 7, root + 12)
+    tone = sum(pluck(midi_hz(n) * (1 + 0.002 * i), seconds, 0.9, 0.998) for i, n in enumerate(notes))
+    tone = distort(tone * 1.4, 6.0)
+    tone = lowpass(tone, 1400 if muted else 3200)
+    env = envelope(len(tone), 0.002, 0.07 if muted else seconds * 0.9, 0.0 if muted else 0.55, release=0.02)
+    return tone * env
+
+
+def lead(freq, seconds):
+    """Guitarra solo: dente de serra com vibrato, distorcida e arredondada."""
     t = timeline(seconds)
-    tone = np.sin(2 * np.pi * freq * t) + 0.3 * np.sin(4 * np.pi * freq * t)
-    return tone * envelope(len(t), 0.006, 0.35, release=0.03)
+    vibrato = 1 + 0.006 * np.sin(2 * np.pi * 5.5 * t) * np.clip(t / 0.15, 0, 1)
+    phase = np.cumsum(freq * vibrato) / RATE
+    saw = 2 * (phase - np.floor(phase + 0.5))
+    tone = lowpass(distort(saw * 1.5, 3.0), 2600)
+    return tone * envelope(len(t), 0.01, seconds, 0.75, release=0.04)
+
+
+def rock_bass(freq, seconds):
+    t = timeline(seconds)
+    phase = freq * t
+    saw = 2 * (phase - np.floor(phase + 0.5))
+    tone = lowpass(distort(saw + np.sin(2 * np.pi * freq * t), 1.8), 700)
+    return tone * envelope(len(t), 0.004, 0.25, 0.4, release=0.02)
 
 
 def kick():
+    t = timeline(0.3)
+    body = np.sin(sweep(170, 48, 0.3, 0.35)) * envelope(len(t), 0.001, 0.11)
+    click = lowpass(noise(0.3), 4000) * envelope(len(t), 0.0005, 0.004)
+    return distort(body * 1.3 + click * 0.5, 1.5)
+
+
+def snare():
     t = timeline(0.25)
-    return np.sin(sweep(150, 45, 0.25, 0.4)) * envelope(len(t), 0.001, 0.08)
+    tone = np.sin(sweep(240, 180, 0.25, 0.5)) * envelope(len(t), 0.001, 0.05)
+    x = noise(0.25)
+    rattle = (x - lowpass(x, 1500)) * envelope(len(t), 0.001, 0.08)
+    return tone * 0.6 + rattle
 
 
-def clap():
-    return lowpass(noise(0.15), 3500) * envelope(int(0.15 * RATE), 0.001, 0.04)
+def hihat(open_hat=False):
+    seconds = 0.3 if open_hat else 0.06
+    x = noise(seconds)
+    x = x - lowpass(x, 7000)
+    return x * envelope(len(x), 0.001, 0.12 if open_hat else 0.015)
 
 
-def shaker(accent=1.0):
-    x = noise(0.06)
-    x = x - lowpass(x, 5000)  # só o chiado agudo
-    return x * envelope(len(x), 0.004, 0.018) * accent
+def cymbal():
+    x = noise(1.6)
+    x = x - lowpass(x, 4500)
+    return x * envelope(len(x), 0.002, 0.55)
 
 
 # ---------------------------------------------------------------- efeitos
@@ -258,71 +300,78 @@ SFX = {
 
 
 # ---------------------------------------------------------------- música
-# Progressão por compasso (fundamental MIDI e acorde em graus da escala)
-CHORDS = {
-    "C": [60, 64, 67], "Am": [57, 60, 64], "F": [53, 57, 60], "G": [55, 59, 62],
-    "Em": [52, 55, 59], "Dm": [50, 53, 57], "G7": [55, 59, 62, 65],
-}
-PROGRESSION = ["C", "Am", "F", "G", "C", "Am", "Dm", "G7",
-               "F", "G", "Em", "Am", "F", "G", "C", "C"]
-# Melodia: (tempo de início em batidas, duração em batidas, nota MIDI). 4 batidas por compasso.
-MELODY_A = [
-    (0, 1, 76), (1, 0.5, 79), (1.5, 0.5, 76), (2, 1, 72), (3, 1, 74),
-    (4, 1, 76), (5, 0.5, 72), (5.5, 0.5, 69), (6, 2, 72),
-    (8, 1, 77), (9, 0.5, 76), (9.5, 0.5, 74), (10, 1, 72), (11, 1, 69),
-    (12, 1.5, 71), (13.5, 0.5, 72), (14, 1, 74), (15, 1, 79),
-    (16, 1, 76), (17, 0.5, 79), (17.5, 0.5, 76), (18, 1, 72), (19, 1, 74),
-    (20, 1, 76), (21, 0.5, 79), (21.5, 0.5, 81), (22, 2, 79),
-    (24, 1, 77), (25, 1, 74), (26, 0.5, 77), (26.5, 0.5, 79), (27, 1, 81),
-    (28, 1, 79), (29, 1, 77), (30, 1, 74), (31, 1, 71),
+# Rock animado em mi maior: estrofe com guitarra abafada e refrão aberto.
+# Cada compasso tem um acorde (fundamental MIDI da guitarra base).
+VERSE = [40, 47, 49, 45, 40, 47, 49, 45]  # E B C#m A
+CHORUS = [45, 47, 49, 40, 45, 47, 40, 47]  # A B C#m E | A B E B
+# Solo: (batida de início, duração em batidas, nota MIDI). 4 batidas por compasso.
+LEAD_VERSE = [
+    (0, 0.5, 64), (0.5, 0.5, 66), (1, 1, 68), (2, 1.5, 71), (3.5, 0.5, 68),
+    (4, 1, 66), (5, 1, 63), (6, 2, 66),
+    (8, 0.5, 64), (8.5, 0.5, 66), (9, 1, 68), (10, 1, 71), (11, 1, 73),
+    (12, 1.5, 71), (13.5, 0.5, 69), (14, 2, 68),
+    (16, 0.5, 64), (16.5, 0.5, 66), (17, 1, 68), (18, 1.5, 71), (19.5, 0.5, 68),
+    (20, 1, 66), (21, 1, 71), (22, 2, 75),
+    (24, 1, 73), (25, 1, 71), (26, 1, 68), (27, 1, 66),
+    (28, 1, 64), (29, 1, 66), (30, 2, 68),
 ]
-MELODY_B = [
-    (32, 0.5, 81), (32.5, 0.5, 79), (33, 1, 77), (34, 1, 81), (35, 1, 84),
-    (36, 1, 83), (37, 0.5, 81), (37.5, 0.5, 79), (38, 2, 74),
-    (40, 0.5, 79), (40.5, 0.5, 76), (41, 1, 71), (42, 1, 76), (43, 1, 79),
-    (44, 1, 81), (45, 0.5, 79), (45.5, 0.5, 76), (46, 2, 72),
-    (48, 0.5, 81), (48.5, 0.5, 79), (49, 1, 77), (50, 1, 81), (51, 1, 84),
-    (52, 1, 83), (53, 0.5, 84), (53.5, 0.5, 86), (54, 2, 83),
-    (56, 1, 84), (57, 1, 79), (58, 1, 76), (59, 1, 79),
-    (60, 2, 72), (62, 1, 74), (63, 1, 79),
+LEAD_CHORUS = [
+    (32, 1, 73), (33, 1, 76), (34, 2, 78),
+    (36, 1, 75), (37, 1, 78), (38, 2, 80),
+    (40, 0.5, 80), (40.5, 0.5, 78), (41, 1, 76), (42, 1, 73), (43, 1, 76),
+    (44, 1.5, 76), (45.5, 0.5, 78), (46, 2, 76),
+    (48, 1, 73), (49, 1, 76), (50, 2, 78),
+    (52, 1, 75), (53, 1, 78), (54, 2, 83),
+    (56, 0.5, 80), (56.5, 0.5, 78), (57, 1, 76), (58, 0.5, 78), (58.5, 0.5, 80), (59, 1, 83),
+    (60, 2, 80), (62, 1, 78), (63, 1, 75),
 ]
 
 
 def build_music():
-    bars = len(PROGRESSION)
-    total = bars * 4 * BEAT
-    mix = np.zeros(int(round(total * RATE)))
-    drums = np.zeros_like(mix)
-    for bar, name in enumerate(PROGRESSION):
-        chord = CHORDS[name]
-        bar_start = bar * 4 * BEAT
-        # baixo: fundamental e quinta, pulando oitava
-        root = chord[0] - 12
-        for beat, note in ((0, root), (1.5, root + 7), (2, root + 12), (3, root + 7)):
-            mix_at(mix, soft_bass(midi_hz(note), BEAT * 0.9) * 0.55, bar_start + beat * BEAT)
-        # cavaquinho: batida em colcheias com acentos
-        for k, accent in enumerate((1.0, 0.0, 0.6, 0.8, 0.0, 0.7, 0.6, 0.0)):
-            if accent == 0.0:
-                continue
-            for j, note in enumerate(chord[:3]):
-                mix_at(mix, pluck(midi_hz(note + 12), BEAT * 0.8, 0.4) * 0.16 * accent,
-                       bar_start + k * BEAT / 2 + j * 0.008)
-        # bateria leve
-        for beat in (0, 2):
-            mix_at(drums, kick() * 0.7, bar_start + beat * BEAT)
-        for beat in (1, 3):
-            mix_at(drums, clap() * 0.3, bar_start + beat * BEAT)
+    bars = VERSE + CHORUS
+    total = len(bars) * 4 * BEAT
+    guitar = np.zeros(int(round(total * RATE)))
+    bass = np.zeros_like(guitar)
+    drums = np.zeros_like(guitar)
+    solo = np.zeros_like(guitar)
+    eighth = BEAT / 2
+    for bar, root in enumerate(bars):
+        start = bar * 4 * BEAT
+        chorus = bar >= len(VERSE)
+        if chorus:
+            # refrão: acorde aberto no 1 e no "e" do 2, colcheias no resto
+            mix_at(guitar, power_chord(root, BEAT * 1.5), start)
+            mix_at(guitar, power_chord(root, BEAT * 2.5), start + 1.5 * BEAT)
+        else:
+            # estrofe: colcheias abafadas, com acento no 1 e no 3
+            for k in range(8):
+                accent = 1.0 if k in (0, 4) else 0.75
+                mix_at(guitar, power_chord(root, eighth, muted=True) * accent, start + k * eighth)
         for k in range(8):
-            mix_at(drums, shaker(0.35 if k % 2 else 0.2), bar_start + k * BEAT / 2)
-    for start, length, note in MELODY_A + MELODY_B:
-        mix_at(mix, marimba(midi_hz(note), max(length * BEAT, 0.3)) * 0.42, start * BEAT)
-        # eco de sininho uma oitava acima, bem baixinho
-        mix_at(mix, bell(midi_hz(note + 12), 0.25, 0.06) * 0.06, start * BEAT + 0.01)
-    out = mix + drums
-    # eco curto (delay de colcheia pontuada) para dar ambiência
+            octave = 12 if chorus and k % 2 else 0
+            mix_at(bass, rock_bass(midi_hz(root - 12 + octave), eighth * 0.9), start + k * eighth)
+        # bateria: bumbo no 1 e 3 (com um extra), caixa no 2 e 4, chimbal em colcheias
+        for beat in (0, 2, 2.5) if not chorus else (0, 1.5, 2, 3.5):
+            mix_at(drums, kick() * 0.9, start + beat * BEAT)
+        for beat in (1, 3):
+            mix_at(drums, snare() * 0.75, start + beat * BEAT)
+        for k in range(8):
+            if chorus and k == 0:
+                continue
+            mix_at(drums, hihat(open_hat=chorus and k % 2 == 1) * (0.35 if k % 2 else 0.25), start + k * eighth)
+        if bar % 4 == 0 and (chorus or bar == 0):
+            mix_at(drums, cymbal() * 0.4, start)
+        if bar == len(bars) - 1:
+            # virada de caixa no fim, puxando o loop
+            for k in range(4):
+                mix_at(drums, snare() * (0.5 + 0.12 * k), start + 3 * BEAT + k * BEAT / 4)
+    for beat, length, note in LEAD_VERSE + LEAD_CHORUS:
+        mix_at(solo, lead(midi_hz(note), length * BEAT * 0.95), beat * BEAT)
+    # ambiência curta no solo (eco de colcheia pontuada)
     delay = int(round(BEAT * 0.75 * RATE))
-    out = out + 0.18 * np.roll(out, delay)
-    return normalize(out, 0.8)
+    solo = solo + 0.25 * np.roll(solo, delay)
+    out = guitar * 0.32 + bass * 0.45 + drums * 0.55 + solo * 0.22
+    return normalize(distort(normalize(out, 1.0) * 1.2, 1.3), 0.7)
 
 
 def write_ogg(path, x):

@@ -14,6 +14,6 @@ dest_files=["res://.godot/imported/corrida.ogg-987a44e804e0e6ec01ad752c22720a69.
 
 loop=true
 loop_offset=0
-bpm=120
+bpm=150
 beat_count=64
 bar_beats=4
