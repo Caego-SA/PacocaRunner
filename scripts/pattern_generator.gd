@@ -40,7 +40,13 @@ const MAX_HEIGHT := 9.0 ## altura máxima da pista em relação ao início
 ## lado da direção inicial), então a pista nunca volta e não se cruza.
 const MAX_NET_TURN := 2
 
+## Ímã de petiscos: no máximo um a cada MAGNET_MIN_GAP trechos com itens.
+const MAGNET_MIN_GAP := 6
+const MAGNET_CHANCE := 0.15 ## chance por trecho depois do intervalo mínimo
+
 var rng := RandomNumberGenerator.new()
+
+var _chunks_since_magnet := 0
 
 
 func _init(seed_value: int = 0) -> void:
@@ -130,6 +136,18 @@ func next_segment_kind(previous: int, net_turn: int, height: float, difficulty: 
 ## Quantas fileiras de obstáculos o próximo trecho terá (1 ou 2).
 func rows_for_chunk(difficulty: float) -> int:
 	return 2 if rng.randf() < difficulty * TWO_ROWS_CHANCE else 1
+
+
+## Decide se o trecho que está sendo montado ganha um ímã de petiscos.
+## Chamar uma vez por trecho com itens.
+func roll_magnet() -> bool:
+	_chunks_since_magnet += 1
+	if _chunks_since_magnet < MAGNET_MIN_GAP:
+		return false
+	if rng.randf() < MAGNET_CHANCE:
+		_chunks_since_magnet = 0
+		return true
+	return false
 
 
 ## Sorteia uma fileira: um tipo de Obstacle por faixa.

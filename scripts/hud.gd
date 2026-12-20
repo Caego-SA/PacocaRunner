@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Interface: pontos, biscoitos, recorde, pausa e mensagens de início e fim.
+## Interface: pontos, biscoitos, ímã, recorde, pausa e mensagens de início e fim.
 ## Só lê o GameState e o SaveManager pelos sinais.
 
 const MSG_MENU := "Paçoca Adventure\n\nToque na tela ou aperte Espaço para correr\n\nDeslize para os lados: troca de faixa e vira nas curvas\nPara cima: pula · Para baixo: desliza"
@@ -17,6 +17,8 @@ const END_REASONS := {
 @onready var _message_panel: PanelContainer = %MessagePanel
 @onready var _message_label: Label = %MessageLabel
 @onready var _pause_button: Button = %PauseButton
+@onready var _magnet_pill: PanelContainer = %MagnetPill
+@onready var _magnet_bar: ProgressBar = %MagnetBar
 
 
 func _ready() -> void:
@@ -25,12 +27,18 @@ func _ready() -> void:
 	GameState.coins_changed.connect(_on_coins_changed)
 	GameState.state_changed.connect(_on_state_changed)
 	GameState.run_ended.connect(_on_run_ended)
+	GameState.magnet_changed.connect(_on_magnet_changed)
 	SaveManager.high_score_changed.connect(_on_high_score_changed)
 	_pause_button.pressed.connect(GameState.toggle_pause)
 	_on_score_changed(GameState.score)
 	_on_coins_changed(GameState.coins)
 	_on_high_score_changed(SaveManager.high_score)
 	_on_state_changed(GameState.state)
+
+
+func _process(_delta: float) -> void:
+	if _magnet_pill.visible:
+		_magnet_bar.value = GameState.magnet_time_left / GameState.MAGNET_DURATION
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -45,6 +53,10 @@ func _on_score_changed(score: int) -> void:
 
 func _on_coins_changed(coins: int) -> void:
 	_coins_label.text = "%d" % coins
+
+
+func _on_magnet_changed(active: bool) -> void:
+	_magnet_pill.visible = active
 
 
 func _on_high_score_changed(high_score: int) -> void:

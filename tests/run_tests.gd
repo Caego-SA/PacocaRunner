@@ -21,6 +21,7 @@ func _init() -> void:
 	test_height_stays_in_bounds()
 	test_gap_only_after_straight()
 	test_no_cart_when_disallowed()
+	test_magnet_spacing()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -147,3 +148,17 @@ func test_no_cart_when_disallowed() -> void:
 		var row := gen.make_row(1.0, false)
 		check(not row.has(Generator.Obstacle.CART), "carrinho numa curva suave")
 		check(Generator.is_passable(row), "fileira sem saída na curva %s" % [row])
+
+
+func test_magnet_spacing() -> void:
+	for seed_value in range(1, 21):
+		var gen := Generator.new(seed_value)
+		var since_last := 0
+		var magnets := 0
+		for i in 400:
+			since_last += 1
+			if gen.roll_magnet():
+				check(since_last >= Generator.MAGNET_MIN_GAP, "ímã com só %d trechos de intervalo" % since_last)
+				since_last = 0
+				magnets += 1
+		check(magnets > 0, "nenhum ímã em 400 trechos (semente %d)" % seed_value)

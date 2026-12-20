@@ -8,6 +8,8 @@ signal coins_changed(coins: int)
 signal speed_changed(speed: float)
 signal run_ended(final_score: int, is_record: bool, reason: String)
 signal stumbled
+## O ímã de petiscos ligou (true) ou acabou (false).
+signal magnet_changed(active: bool)
 
 enum State { MENU, RUNNING, PAUSED, GAME_OVER }
 
@@ -16,6 +18,7 @@ const MAX_SPEED := 25.0 ## teto de velocidade
 const ACCELERATION := 0.15 ## m/s ganhos por segundo
 const COIN_SCORE := 10 ## pontos por biscoito
 const STUMBLE_SLOWDOWN := 0.85 ## o tropeço tira 15% da velocidade
+const MAGNET_DURATION := 8.0 ## segundos que o ímã de petiscos dura
 
 var state: State = State.MENU
 var speed: float = START_SPEED
@@ -24,6 +27,8 @@ var coins: int = 0
 var score: int = 0
 var run_time: float = 0.0
 var last_end_reason: String = ""
+## Segundos restantes do ímã de petiscos (0 = desligado).
+var magnet_time_left: float = 0.0
 
 var _autostart := false
 
@@ -38,6 +43,10 @@ func _process(delta: float) -> void:
 		speed = new_speed
 		speed_changed.emit(speed)
 	_update_score()
+	if magnet_time_left > 0.0:
+		magnet_time_left = maxf(magnet_time_left - delta, 0.0)
+		if magnet_time_left == 0.0:
+			magnet_changed.emit(false)
 
 
 ## Dificuldade de 0 a 1, proporcional à velocidade atual.
@@ -74,6 +83,18 @@ func add_coin() -> void:
 	_update_score()
 
 
+func is_magnet_active() -> bool:
+	return magnet_time_left > 0.0
+
+
+## Pegou o ímã de petiscos: liga por MAGNET_DURATION segundos (outro ímã renova o tempo).
+func activate_magnet() -> void:
+	var was_active := is_magnet_active()
+	magnet_time_left = MAGNET_DURATION
+	if not was_active:
+		magnet_changed.emit(true)
+
+
 ## Raspão de lado: a Paçoca perde um pouco de velocidade.
 func stumble() -> void:
 	speed = maxf(START_SPEED, speed * STUMBLE_SLOWDOWN)
@@ -86,6 +107,7 @@ func end_run(reason: String = "crash") -> void:
 	if state != State.RUNNING:
 		return
 	last_end_reason = reason
+	_stop_magnet()
 	_set_state(State.GAME_OVER)
 	var is_record := SaveManager.submit_score(score)
 	run_ended.emit(score, is_record, reason)
@@ -105,9 +127,16 @@ func _reset() -> void:
 	score = 0
 	run_time = 0.0
 	last_end_reason = ""
+	_stop_magnet()
 	speed_changed.emit(speed)
 	coins_changed.emit(coins)
 	score_changed.emit(score)
+
+
+func _stop_magnet() -> void:
+	if is_magnet_active():
+		magnet_time_left = 0.0
+		magnet_changed.emit(false)
 
 
 func _update_score() -> void:
