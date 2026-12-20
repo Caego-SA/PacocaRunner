@@ -17,8 +17,9 @@ const CORNER_APPROACH := 12.0 ## reta antes do quadrado da curva
 const CURVE_RADIUS := 32.0 ## raio da curva suave, no centro da pista
 const CURVE_ANGLE := PI / 4.0 ## 45°
 const CURVE_BANK := deg_to_rad(14.0) ## inclinação máxima da pista na curva suave
-const CURVE_PIECE_ANGLE := deg_to_rad(3.0) ## tamanho de cada pedaço da geometria da curva
-const PIECE_OVERLAP := 0.15 ## sobreposição entre pedaços para não abrir frestas
+## Na curva suave e na rampa, rua, calçada e chão são uma malha só que segue o
+## caminho (sem pedaços em degrau), com um corte a cada SWEEP_STEP metros.
+const SWEEP_STEP := 1.0
 const GAP_START := 9.0 ## onde o buraco começa, em metros
 const GAP_LENGTH := 4.0
 const WATER_DEPTH := 2.5 ## altura da água abaixo da rua
@@ -102,6 +103,8 @@ var next: TrackSegment = null
 
 ## Cópias de cada peça do cenário, juntadas numa MultiMesh no fim da montagem.
 var _props: Dictionary = {}
+## Sem obstáculos, só biscoitos (a reta logo depois de uma curva fechada).
+var obstacle_free := false
 ## Segmentos anteriores próximos: o cenário deste não pode cair na rua deles.
 var neighbors: Array[TrackSegment] = []
 ## Pontos do meio das ruas vizinhas (locais), onde não pode ter cenário.
@@ -234,8 +237,15 @@ func _build_geometry() -> void:
 			for edge in [GAP_START - EDGE_MARK_DEPTH / 2.0, GAP_START + GAP_LENGTH + EDGE_MARK_DEPTH / 2.0]:
 				_add_box(Vector3(ROAD_WIDTH, 0.03, EDGE_MARK_DEPTH), Vector3(0.0, 0.015, -edge), MAT_SIGN)
 		_:
-			_build_sides(geometry_start, length, 0.0, rise)
-			_build_road(geometry_start, length, 0.0, rise)
+			if kind == PatternGenerator.Segment.STRAIGHT:
+				_build_sides(geometry_start, length, 0.0, rise)
+				_build_road(geometry_start, length, 0.0, rise)
+			else:
+				# rampa: malha contínua, emendando liso com as retas
+				_build_swept(geometry_start, length, MAT_CURB)
+				for side in [-1.0, 1.0]:
+					_scatter_side(side, geometry_start, length)
+				_add_lamp((geometry_start + length) / 2.0, TOWN_SIDE)
 			if kind == PatternGenerator.Segment.STRAIGHT:
 				_build_stripes()
 	_flush_props()
@@ -277,29 +287,96 @@ func _build_corner() -> void:
 ## Curva suave: pedaços curtos, cada um girado e inclinado como o caminho.
 ## Cada peça tem o comprimento do arco no seu raio, para não abrir frestas.
 func _build_curve() -> void:
-	var pieces := ceili(CURVE_ANGLE / CURVE_PIECE_ANGLE)
-	var piece_angle := CURVE_ANGLE / pieces
-	var curb_x := (ROAD_WIDTH + CURB_WIDTH) / 2.0
-	for i in pieces:
-		var mid_s := (i + 0.5) * piece_angle * CURVE_RADIUS
-		var pivot := Node3D.new()
-		_geometry.add_child(pivot)
-		pivot.transform = Transform3D(path_basis(mid_s), path_center(mid_s))
-		_add_box(Vector3(ROAD_WIDTH, ROAD_THICKNESS, _arc_piece(0.0, piece_angle)), Vector3(0.0, -ROAD_THICKNESS / 2.0, 0.0), MAT_ROAD, pivot)
-		for side in [-1.0, 1.0]:
-			_add_box(Vector3(CURB_WIDTH, CURB_HEIGHT, _arc_piece(side * curb_x, piece_angle)), Vector3(side * curb_x, CURB_HEIGHT / 2.0, 0.0), MAT_CURB_PLAIN, pivot)
-			var edge := ROAD_WIDTH / 2.0 + CURB_WIDTH
-			var far_edge := edge + _ground_width(side)
-			var piece := maxf(_arc_piece(side * edge, piece_angle), _arc_piece(side * far_edge, piece_angle))
-			_add_ground(side, piece, pivot)
+	_build_swept(0.0, length, MAT_CURB_PLAIN)
 	for side in [-1.0, 1.0]:
 		_scatter_side(side, 0.0, length)
 	_add_lamp(length / 2.0, TOWN_SIDE)
 
 
-## Comprimento de uma peça da curva na posição lateral x.
-func _arc_piece(x: float, piece_angle: float) -> float:
-	return (CURVE_RADIUS - turn * x) * piece_angle + PIECE_OVERLAP
+## Rua, calçadas e chão como malhas contínuas que seguem o caminho
+## (curva, inclinação lateral e rampa), sem degraus entre pedaços.
+## O lado de fora do chão fica sempre na horizontal.
+func _build_swept(s0: float, s1: float, curb_material: Material) -> void:
+	_add_sweep(s0, s1, -ROAD_WIDTH / 2.0, ROAD_WIDTH / 2.0, -ROAD_THICKNESS, 0.0, MAT_ROAD, false)
+	var edge := ROAD_WIDTH / 2.0 + CURB_WIDTH
+	for side in [-1.0, 1.0]:
+		_add_sweep(s0, s1, side * ROAD_WIDTH / 2.0, side * edge, -ROAD_THICKNESS, CURB_HEIGHT, curb_material, false)
+		var far: float = side * (edge + _ground_width(side))
+		if side == TOWN_SIDE:
+			_add_sweep(s0, s1, side * edge, far, GRASS_TOP - GROUND_DEPTH, GRASS_TOP, MAT_GRASS, true)
+		else:
+			_add_sweep(s0, s1, side * edge, far, GRASS_TOP - GRASS_THICKNESS, GRASS_TOP, MAT_GRASS, false)
+			_add_sweep(s0, s1, side * edge, far, GRASS_TOP - GRASS_THICKNESS - GROUND_DEPTH, GRASS_TOP - GRASS_THICKNESS, MAT_CURB_PLAIN, false)
+
+
+## Ponto da seção da pista: x à direita e y para cima. Com level, ignora a
+## inclinação lateral (só segue direção e altura do caminho).
+func _section_point(s: float, x: float, y: float, level: bool) -> Vector3:
+	var section_basis := Basis(Vector3.UP, path_yaw(s)) if level else path_basis(s)
+	return path_center(s) + section_basis * Vector3(x, y, 0.0)
+
+
+## Caixa varrida ao longo do caminho, de s0 a s1, entre x0 e x1 e de bottom a
+## top. outer_level deixa o lado x1 na horizontal (o gramado longe da rua).
+func _add_sweep(s0: float, s1: float, x0: float, x1: float, bottom: float, top: float, material: Material, outer_level: bool) -> void:
+	var steps := maxi(1, ceili((s1 - s0) / SWEEP_STEP))
+	# cantos da seção: em cima perto, em cima longe, embaixo longe, embaixo perto
+	var sections: Array[PackedVector3Array] = []
+	for i in steps + 1:
+		var s := lerpf(s0, s1, float(i) / steps)
+		sections.append(PackedVector3Array([
+			_section_point(s, x0, top, false),
+			_section_point(s, x1, top, outer_level),
+			_section_point(s, x1, bottom, outer_level),
+			_section_point(s, x0, bottom, false),
+		]))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in steps:
+		var a := sections[i]
+		var b := sections[i + 1]
+		for face in 4:
+			var j := (face + 1) % 4
+			_add_quad(st, a[face], a[j], b[j], b[face], _section_center(a, b))
+	_add_cap(st, sections[0], sections[1])
+	_add_cap(st, sections[steps], sections[steps - 1])
+	var instance := MeshInstance3D.new()
+	instance.mesh = st.commit()
+	instance.material_override = material
+	_geometry.add_child(instance)
+
+
+func _section_center(a: PackedVector3Array, b: PackedVector3Array) -> Vector3:
+	var sum := Vector3.ZERO
+	for p in a:
+		sum += p
+	for p in b:
+		sum += p
+	return sum / 8.0
+
+
+## Tampa da ponta da caixa varrida, virada para longe da seção vizinha.
+func _add_cap(st: SurfaceTool, section: PackedVector3Array, neighbor: PackedVector3Array) -> void:
+	_add_quad(st, section[0], section[1], section[2], section[3], _section_center(neighbor, neighbor))
+
+
+## Quadrilátero com a frente virada para longe de inside (normal plana).
+func _add_quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, inside: Vector3) -> void:
+	var normal := (p2 - p0).cross(p1 - p3).normalized()
+	if normal.dot((p0 + p1 + p2 + p3) / 4.0 - inside) < 0.0:
+		normal = -normal
+	for tri in [[p0, p1, p2], [p0, p2, p3]]:
+		var a: Vector3 = tri[0]
+		var b: Vector3 = tri[1]
+		var c: Vector3 = tri[2]
+		# o Godot desenha a frente no sentido horário: normal da frente = (c - a) x (b - a)
+		if (c - a).cross(b - a).dot(normal) < 0.0:
+			var swap := b
+			b = c
+			c = swap
+		for p in [a, b, c]:
+			st.set_normal(normal)
+			st.add_vertex(p)
 
 
 ## Rua entre s0 e s1, subindo de h0 até h1.
@@ -477,6 +554,13 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 	var last := length - LAST_ROW_MARGIN
 	var row_count := generator.rows_for_chunk(difficulty)
 	var place_magnet := generator.roll_magnet()
+	if obstacle_free:
+		var lane := generator.rng.randi_range(0, PatternGenerator.LANES - 1)
+		if place_magnet:
+			_spawn_magnet(lane, (first + last) / 2.0)
+		else:
+			_spawn_coin_line(lane, (first + last) / 2.0)
+		return
 	for i in row_count:
 		var s := lerpf(first, last, float(i + 1) / float(row_count + 1))
 		var row := generator.make_row(difficulty, not is_curve())

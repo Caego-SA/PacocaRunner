@@ -14,7 +14,7 @@ Direção de arte aprovada: https://claude.ai/artifact/4L6FhTg8cA9h9nNYxTNEob
 - Um script por cena, na pasta `scripts/` (autoloads em `autoload/`).
 - As partes conversam por **sinais**. Só o `GameState` guarda pontos, velocidade e estado; outros nós leem e reagem aos sinais dele.
 - Nada de `get_node` com caminhos longos entre cenas diferentes. Use `@onready` para filhos diretos e sinais para o resto.
-- A pista é feita de segmentos encadeados no mundo (`TrackSegment`); a Paçoca anda pelo caminho e a pista não se move. Posições no caminho usam `distance_on_segment` e `lateral`; converta sempre com `TrackSegment.path_point()`, `path_basis()` e `ground_world_y()`, que já tratam curva suave e inclinação.
+- A pista é feita de segmentos encadeados no mundo (`TrackSegment`); a Paçoca anda pelo caminho e a pista não se move. Posições no caminho usam `distance_on_segment` e `lateral`; converta sempre com `TrackSegment.path_point()`, `path_basis()` e `ground_world_y()`, que já tratam curva suave e inclinação. Na curva suave e na rampa, rua, calçada e chão são malhas contínuas que seguem o caminho (`_build_swept`), nunca caixas em pedaços (dão degraus).
 - Valores de ajuste (velocidade, larguras de faixa) como `const` ou `@export`, nunca números soltos no meio do código.
 
 ## Estrutura

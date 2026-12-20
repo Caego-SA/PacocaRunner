@@ -40,6 +40,9 @@ FLOWER_RED = "#E0483E"
 TRUNK = "#9B7A55"
 TRUNK_DARK = "#7E6244"
 PALM = "#4E9A3C"
+LEAF_TIP = "#86B84F"
+STALK = "#8C9A4A"
+COCONUT = "#6B4A2B"
 CHURCH_WALL = "#EFE4D0"
 CHURCH_ROOF = "#5C6A80"
 BRIDGE = "#3C6B5A"
@@ -178,39 +181,81 @@ def lamp_post():
 
 
 def palm(seed=3):
+    """Palmeira: tronco curvo com anéis, coquinhos e folhas de verdade
+    (talo curvo que cai para fora, com folíolos dos dois lados)."""
     rnd = random.Random(seed)
     b = Builder("Palm")
+    # tronco: gomos que afinam e se curvam, cada um com um anel saliente no topo
     z = 0.0
     x = 0.0
-    seg = 0.6
-    for i in range(11):
-        r = 0.2 - i * 0.008
-        x += 0.03 + i * 0.012
-        b.cylinder((x, 0, z), r, r - 0.01, seg + 0.04, TRUNK if i % 2 else TRUNK_DARK, segments=7, rot=(0, 3 + i * 1.2, 0))
-        z += seg * 0.995
-    top = Vector((x + 0.1, 0, z))
-    b.sphere(top + Vector((0, 0, 0.05)), (0.3, 0.3, 0.25), TRUNK_DARK, segments=8, rings=5)
-    for k in range(8):
-        a = k * 2 * math.pi / 8 + rnd.uniform(-0.2, 0.2)
-        droop = rnd.uniform(25, 45)
-        length = rnd.uniform(2.2, 2.8)
-        # folha: losango achatado que cai para fora
-        d = Vector((math.cos(a), math.sin(a), 0))
-        mid = top + d * (length * 0.5) + Vector((0, 0, 0.35 - math.sin(math.radians(droop)) * length * 0.35))
-        tip = top + d * length + Vector((0, 0, -math.sin(math.radians(droop)) * length * 0.8))
-        side = Vector((-d.y, d.x, 0)) * 0.42
-        vs = [b.bm.verts.new(p) for p in (top, mid + side, tip, mid - side, mid + Vector((0, 0, 0.08)))]
-        faces = [b.bm.faces.new((vs[0], vs[1], vs[4])), b.bm.faces.new((vs[4], vs[1], vs[2])),
-                 b.bm.faces.new((vs[0], vs[4], vs[3])), b.bm.faces.new((vs[4], vs[2], vs[3]))]
-        # verso da folha: cópia um pouco abaixo, com as faces invertidas
-        down = Vector((0, 0, -0.03))
-        bs = [b.bm.verts.new(v.co + down) for v in vs]
-        back = [b.bm.faces.new((bs[0], bs[4], bs[1])), b.bm.faces.new((bs[4], bs[2], bs[1])),
-                b.bm.faces.new((bs[0], bs[3], bs[4])), b.bm.faces.new((bs[4], bs[3], bs[2]))]
-        b._paint(faces, PALM if k % 2 else LEAF_LIGHT)
-        b._paint(back, LEAF)
-    obj = b.finish()
-    return obj
+    seg = 0.55
+    rings = 12
+    for i in range(rings):
+        r = 0.21 - i * 0.007 + (0.05 if i == 0 else 0.0)
+        tilt = 2 + i * 1.3
+        x += 0.02 + i * 0.011
+        b.cylinder((x, 0, z), r, r * 0.9, seg + 0.03, TRUNK if i % 2 else TRUNK_DARK, segments=9, rot=(0, tilt, 0), smooth=True)
+        # anel: um disquinho mais largo e escuro no topo do gomo
+        ring_base = Vector((x, 0, z)) + Euler((0, math.radians(tilt), 0)).to_matrix() @ Vector((0, 0, seg * 0.88))
+        b.cylinder(tuple(ring_base), r * 1.12, r * 0.95, 0.08, TRUNK_DARK, segments=9, rot=(0, tilt, 0))
+        z += seg * 0.99
+    top = Vector((x + 0.12, 0, z + 0.05))
+    b.sphere(top, (0.28, 0.28, 0.24), TRUNK_DARK, segments=9, rings=5)
+    # coquinhos embaixo da copa
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4
+        c = top + Vector((math.cos(a) * 0.24, math.sin(a) * 0.24, -0.22 - (k % 2) * 0.08))
+        b.sphere(tuple(c), (0.15, 0.15, 0.17), COCONUT, segments=8, rings=5)
+    # folhas em duas camadas: as de baixo caem mais, as de cima ficam mais em pé
+    fronds = [(k * 2 * math.pi / 8 + rnd.uniform(-0.18, 0.18), rnd.uniform(2.5, 3.0), rnd.uniform(0.9, 1.3), 0.0)
+              for k in range(8)]
+    fronds += [((k + 0.5) * 2 * math.pi / 5 + rnd.uniform(-0.2, 0.2), rnd.uniform(1.8, 2.2), rnd.uniform(0.3, 0.55), 0.55)
+               for k in range(5)]
+    for n, (a, length, droop, lift) in enumerate(fronds):
+        _palm_frond(b, rnd, top, a, length, droop, lift, n)
+    return b.finish()
+
+
+def _palm_frond(b, rnd, top, angle, length, droop, lift, index):
+    """Uma folha de palmeira: talo em arco e folíolos finos dos dois lados,
+    com verso (cada folíolo é visto de cima e de baixo)."""
+    d = Vector((math.cos(angle), math.sin(angle), 0))
+    side = Vector((-d.y, d.x, 0))
+    steps = 12
+
+    def spine(t):
+        # sobe um pouco e cai em arco até a ponta
+        return top + d * (length * t) + Vector((0, 0, lift * t + 0.35 * t - (droop + 0.35) * t * t))
+
+    points = [spine(i / steps) for i in range(steps + 1)]
+    light = index % 2 == 0
+    for i in range(1, steps):
+        t = i / steps
+        p0, p1 = points[i], points[i + 1]
+        forward = (p1 - p0).normalized()
+        width = 0.66 * math.sin(math.pi * min(1.0, t * 1.15)) + 0.12
+        for sgn in (-1, 1):
+            tip = p0 + side * (sgn * width) + forward * 0.32 + Vector((0, 0, -0.22 * width - rnd.uniform(0, 0.06)))
+            base_a = p0 + Vector((0, 0, 0.02))
+            base_b = p0 + forward * 0.24 + Vector((0, 0, 0.02))
+            color = LEAF_LIGHT if (light ^ (i % 2 == 0)) else PALM
+            if t > 0.78:
+                color = LEAF_TIP
+            vs = [b.bm.verts.new(p) for p in (base_a, base_b, tip)]
+            front = b.bm.faces.new(vs if sgn > 0 else (vs[0], vs[2], vs[1]))
+            down = Vector((0, 0, -0.025))
+            bs = [b.bm.verts.new(v.co + down) for v in vs]
+            back = b.bm.faces.new((bs[0], bs[2], bs[1]) if sgn > 0 else bs)
+            b._paint([front], color)
+            b._paint([back], LEAF)
+    # talo: fita fina ao longo do arco
+    for i in range(steps):
+        p0, p1 = points[i], points[i + 1]
+        w = side * (0.05 * (1 - i / steps) + 0.015)
+        vs = [b.bm.verts.new(p) for p in (p0 - w, p1 - w, p1 + w, p0 + w)]
+        b._paint([b.bm.faces.new(vs)], STALK)
+        bs = [b.bm.verts.new(v.co + Vector((0, 0, -0.03))) for v in vs]
+        b._paint([b.bm.faces.new(list(reversed(bs)))], STALK)
 
 
 def tree(seed=5):

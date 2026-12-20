@@ -14,6 +14,7 @@ signal magnet_changed(active: bool)
 signal challenge_shown(challenge: WordBank.Challenge)
 ## A Paçoca passou pelos portões: acertou (true) ou errou (false).
 signal challenge_answered(challenge: WordBank.Challenge, correct: bool)
+signal words_changed(words_right: int)
 
 enum State { MENU, RUNNING, PAUSED, GAME_OVER }
 
@@ -38,6 +39,8 @@ var magnet_time_left: float = 0.0
 var challenge: WordBank.Challenge
 ## Palavras acertadas nesta corrida.
 var words_right: int = 0
+## A corrida que acabou bateu o recorde de palavras certas.
+var words_record: bool = false
 var _bonus_score := 0
 
 var _autostart := false
@@ -121,6 +124,7 @@ func answer_challenge(answered: WordBank.Challenge, correct: bool) -> void:
 		words_right += 1
 		_bonus_score += CHALLENGE_BONUS
 		_update_score()
+		words_changed.emit(words_right)
 	challenge_answered.emit(answered, correct)
 	if answered == challenge and correct:
 		challenge = null
@@ -141,6 +145,7 @@ func end_run(reason: String = "crash") -> void:
 	last_end_reason = reason
 	_stop_magnet()
 	_set_state(State.GAME_OVER)
+	words_record = SaveManager.submit_words(words_right)
 	var is_record := SaveManager.submit_score(score)
 	run_ended.emit(score, is_record, reason)
 
@@ -161,11 +166,13 @@ func _reset() -> void:
 	last_end_reason = ""
 	challenge = null
 	words_right = 0
+	words_record = false
 	_bonus_score = 0
 	_stop_magnet()
 	speed_changed.emit(speed)
 	coins_changed.emit(coins)
 	score_changed.emit(score)
+	words_changed.emit(words_right)
 
 
 func _stop_magnet() -> void:

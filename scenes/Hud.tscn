@@ -139,6 +139,37 @@ max_value = 1.0
 value = 1.0
 show_percentage = false
 
+[node name="WordsPill" type="PanelContainer" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -224.0
+offset_top = 124.0
+offset_right = -24.0
+offset_bottom = 172.0
+grow_horizontal = 0
+theme_override_styles/panel = SubResource("Style_pill")
+
+[node name="Row" type="HBoxContainer" parent="WordsPill"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="WordsTitle" type="Label" parent="WordsPill/Row"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.851, 0.6, 1)
+theme_override_fonts/font = ExtResource("3_body")
+theme_override_font_sizes/font_size = 22
+text = "Palavras"
+
+[node name="WordsLabel" type="Label" parent="WordsPill/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("2_title")
+theme_override_font_sizes/font_size = 30
+text = "0"
+
 [node name="ScorePill" type="PanelContainer" parent="."]
 anchors_preset = 5
 anchor_left = 0.5
@@ -164,9 +195,9 @@ unique_name_in_owner = true
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -160.0
+offset_left = -200.0
 offset_top = 108.0
-offset_right = 160.0
+offset_right = 200.0
 offset_bottom = 142.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
@@ -205,9 +236,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -270.0
-offset_top = 160.0
+offset_top = 186.0
 offset_right = 270.0
-offset_bottom = 290.0
+offset_bottom = 316.0
 grow_horizontal = 2
 theme_override_styles/panel = SubResource("Style_message")
 
