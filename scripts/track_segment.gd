@@ -107,8 +107,9 @@ const FOREST_TREE_SPACING := 3.2
 const FOREST_TREE_ROWS := [3.5, 8.0, 13.5, 19.0] ## distâncias das fileiras de árvores
 const ARAUCARIA_CHANCE := 0.18
 const FOREST_PALM_CHANCE := 0.12
-const CLIFF_WIDTH := 11.5
-const CLIFF_DEPTH := 3.0
+const TREE_WALL_WIDTH := 11.5 ## largura da mata fechada do fundo da curva (build_scenery.py)
+const WOOD_ARROW_GAP := 0.9 ## distância da seta de madeira até a mata
+const WOOD_ARROW_SCALE := 1.5 ## a seta vem com 3 m de largura do build_scenery.py
 const MAT_WATER := preload("res://materials/toon_water.tres")
 const MAT_SIGN := preload("res://materials/toon_cart.tres")
 const SIGN_SIZE := Vector3(3.2, 1.5, 0.15)
@@ -363,11 +364,11 @@ func _build_corner() -> void:
 	var far := CORNER_APPROACH + ROAD_WIDTH
 	_build_sides(geometry_start, CORNER_APPROACH, 0.0, 0.0)
 	_build_road(geometry_start, far, 0.0, 0.0)
-	# Casa enxaimel (ou paredão de pedra, na floresta) no fundo: quem não vira, bate nela.
+	# Casa enxaimel (ou mata fechada, na floresta) no fundo: quem não vira, bate nela.
 	var span := ROAD_WIDTH + 2.0 * CURB_WIDTH
 	if is_forest():
-		var cliff_basis := Basis(Vector3.UP, PI).scaled(Vector3(span / CLIFF_WIDTH, 1.0, 1.0))
-		_add_prop(SceneryKit.CLIFF, Transform3D(cliff_basis, Vector3(0.0, 0.0, -far - CLIFF_DEPTH / 2.0)))
+		var wall_basis := Basis(Vector3.UP, PI).scaled(Vector3(span / TREE_WALL_WIDTH, 1.0, 1.0))
+		_add_prop(SceneryKit.TREE_WALL, Transform3D(wall_basis, Vector3(0.0, 0.0, -far)))
 	else:
 		var house_basis := Basis(Vector3.UP, PI).scaled(Vector3(span / SceneryKit.HOUSE_WIDTH, 1.0, 1.0))
 		_add_prop(SceneryKit.HOUSE, Transform3D(house_basis, Vector3(0.0, 0.0, -far - SceneryKit.HOUSE_DEPTH / 2.0)))
@@ -380,7 +381,12 @@ func _build_corner() -> void:
 	var square := _make_pivot(CORNER_APPROACH, far, 0.0, 0.0)
 	_add_ground(outer, ROAD_WIDTH, square)
 	_scatter_side(outer, CORNER_APPROACH, far)
-	# Placa com seta na casa do fundo, apontando para onde virar.
+	# Seta apontando para onde virar: de madeira na frente da mata, ou placa na casa.
+	if is_forest():
+		# a seta nasce apontando para +X; meia volta aponta para -X
+		var arrow_basis := (Basis.IDENTITY if turn > 0 else Basis(Vector3.UP, PI)).scaled(Vector3.ONE * WOOD_ARROW_SCALE)
+		_add_prop(SceneryKit.WOOD_ARROW, Transform3D(arrow_basis, Vector3(0.0, 0.0, -far + WOOD_ARROW_GAP)))
+		return
 	var sign_z := -far + SIGN_SIZE.z / 2.0
 	_add_box(SIGN_SIZE, Vector3(0.0, SIGN_HEIGHT, sign_z), MAT_SIGN)
 	var arrow_mesh := PrismMesh.new()

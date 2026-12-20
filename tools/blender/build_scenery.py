@@ -74,6 +74,12 @@ CLIFF = "#8A8076"
 POOL = "#4F9CB8"
 FOAM = "#EAF6FA"
 SIGN_WOOD = "#8A5A32"
+ARROW_WOOD = "#D9A066"  # seta de madeira clara, para aparecer na sombra da mata
+ARROW_WOOD_LIGHT = "#EDC48A"
+TREE_MAX_SLOPE = 1.2  # tufos de árvore só em encostas mais suaves que isso
+GORGE_PEAK_X = 22.0  # montanhas dos dois lados da cachoeira
+GORGE_HALF = 5.0  # meia largura do vão (a água tem 8 m)
+WATERFALL_TOP = 42.0  # altura de onde a água cai (o Backdrop usa a mesma)
 # degradês das copas e das pedras (sombra embaixo, sol em cima)
 LEAF_SHADE = "#3F7F3D"
 LEAF_SUN = "#94C862"
@@ -301,11 +307,19 @@ def _hill_trees(b, rnd, peaks, mask, count, x_range, y_range, low, high, size, m
         tries += 1
         x = rnd.uniform(*x_range)
         y = rnd.uniform(*y_range)
-        z = _peak_height(x, y, peaks) * (mask(x, y) if mask else 1.0) - 1.0
+        def height(px, py):
+            return _peak_height(px, py, peaks) * (mask(px, py) if mask else 1.0) - 1.0
+
+        z = height(x, y)
         if z < 1.0 or z > max_height:
             continue
+        # só nas encostas suaves: nas íngremes a grade da serra foge da conta
+        # exata e o tufo ficaria boiando na frente da montanha
+        slope = max(abs(height(x + 2, y) - height(x - 2, y)), abs(height(x, y + 2) - height(x, y - 2))) / 4.0
+        if slope > TREE_MAX_SLOPE:
+            continue
         r = size * rnd.uniform(0.8, 1.3)
-        _leaf_clump(b, (x, y, z + r * 0.25), (r, r, r * 0.9), rnd, low, high, segments=7, rings=5)
+        _leaf_clump(b, (x, y, z + r * 0.1), (r, r, r * 0.9), rnd, low, high, segments=7, rings=5)
         placed += 1
 
 
@@ -573,34 +587,39 @@ def hills():
 def forest_tree(name, seed, height, crown):
     """Árvore da mata atlântica: tronco alto com sapopemas, galhos abertos
     e copa larga de tufos (escuros por baixo, iluminados em cima)."""
-    rnd = random.Random(seed)
     b = Builder(name)
-    trunk = b.cylinder((0, 0, 0), 0.36, 0.2, height, BARK_DARK, segments=9, smooth=True)
-    _paint_gradient(b, trunk, 0, height, BARK_DARK, BARK)
+    _forest_tree_into(b, random.Random(seed), Vector((0, 0, 0)), height, crown)
+    return b.finish()
+
+
+def _forest_tree_into(b, rnd, at, height, crown):
+    """Monta uma árvore da mata em `at` dentro de um Builder já aberto."""
+    trunk = b.cylinder(tuple(at), 0.36, 0.2, height, BARK_DARK, segments=9, smooth=True)
+    _paint_gradient(b, trunk, at.z, at.z + height, BARK_DARK, BARK)
     # sapopemas (raízes em aba) na base
     for k in range(5):
         a = k * 2 * math.pi / 5 + rnd.uniform(-0.2, 0.2)
         d = Vector((math.cos(a), math.sin(a), 0))
-        _branch(b, d * 0.15 + Vector((0, 0, 1.0)), d * 0.75 + Vector((0, 0, -0.05)), 0.12, 0.07, BARK_DARK, segments=5)
+        _branch(b, at + d * 0.15 + Vector((0, 0, 1.0)), at + d * 0.75 + Vector((0, 0, -0.05)), 0.12, 0.07,
+                BARK_DARK, segments=5)
     # galhos abrindo para a copa
     tips = []
     for k in range(4):
         a = k * math.pi / 2 + rnd.uniform(-0.3, 0.3)
         d = Vector((math.cos(a), math.sin(a), 0))
         z = height * rnd.uniform(0.72, 0.85)
-        tip = d * rnd.uniform(1.3, 1.8) + Vector((0, 0, height + rnd.uniform(-0.2, 0.4)))
-        _branch(b, (0, 0, z), tuple(tip), 0.13, 0.06, BARK_DARK)
+        tip = at + d * rnd.uniform(1.3, 1.8) + Vector((0, 0, height + rnd.uniform(-0.2, 0.4)))
+        _branch(b, tuple(at + Vector((0, 0, z))), tuple(tip), 0.13, 0.06, BARK_DARK)
         tips.append(tip)
     # copa: um tufo por galho, um no topo e o resto em volta
-    spots = [t + Vector((0, 0, 0.35)) for t in tips] + [Vector((0, 0, height + 0.9))]
+    spots = [t + Vector((0, 0, 0.35)) for t in tips] + [at + Vector((0, 0, height + 0.9))]
     while len(spots) < crown:
         a = rnd.uniform(0, 2 * math.pi)
         d = rnd.uniform(0.6, 1.9)
-        spots.append(Vector((math.cos(a) * d, math.sin(a) * d, height + rnd.uniform(-0.4, 1.0))))
+        spots.append(at + Vector((math.cos(a) * d, math.sin(a) * d, height + rnd.uniform(-0.4, 1.0))))
     for s in spots:
         r = rnd.uniform(1.05, 1.5)
         _leaf_clump(b, tuple(s), (r, r, r * 0.72), rnd, FOREST_SHADE, FOREST_SUN, segments=9, rings=6)
-    return b.finish()
 
 
 def araucaria(seed=21):
@@ -695,26 +714,57 @@ def boulder(seed=51):
     return b.finish()
 
 
-def cliff(seed=61):
-    """Paredão de pedra do fundo da curva fechada na floresta (11,5 m de largura)."""
+def tree_wall(seed=61):
+    """Mata fechada no fundo da curva fechada da floresta (11,5 m de largura,
+    frente em +Y): duas fileiras de árvores coladas e moitas na base."""
     rnd = random.Random(seed)
-    b = Builder("Cliff")
-    wall = b.box((0, -0.8, 3.2), (11.0, 1.6, 6.4), CLIFF)
-    _paint_gradient(b, wall, 0, 6.4, ROCK_DARK, CLIFF)
-    for v in {f for v in wall for f in v.link_faces}:
-        v.smooth = False
-    # duas fileiras de blocos sobrepostos: grandes embaixo, menores em cima
-    for k in range(6):
-        x = -4.6 + k * 1.85 + rnd.uniform(-0.25, 0.25)
-        _rock(b, (x, rnd.uniform(-0.1, 0.3), 1.6), (rnd.uniform(1.3, 1.6), 1.2, rnd.uniform(1.9, 2.3)), rnd, detail=3)
-    for k in range(5):
-        x = -4.0 + k * 2.0 + rnd.uniform(-0.3, 0.3)
-        _rock(b, (x, rnd.uniform(-0.6, -0.2), 4.6), (rnd.uniform(1.3, 1.6), 1.1, rnd.uniform(1.5, 1.9)), rnd, detail=2)
-    for k in range(4):
-        _rock(b, (-4.5 + k * 3.0 + rnd.uniform(-0.4, 0.4), 1.1, 0.35), (0.7, 0.55, 0.45), rnd, detail=2)
-    for k in range(6):
-        _leaf_clump(b, (-5 + k * 2.0, rnd.uniform(-0.8, 0.2), rnd.uniform(7.0, 7.8)), (1.6, 1.5, 1.1), rnd,
-                    FOREST_SHADE, FOREST_SUN, segments=9, rings=6)
+    b = Builder("TreeWall")
+    for k in range(4):  # fileira de trás, mais alta
+        x = -4.5 + k * 3.0 + rnd.uniform(-0.3, 0.3)
+        _forest_tree_into(b, rnd, Vector((x, -2.6 + rnd.uniform(-0.3, 0.3), 0)), rnd.uniform(7.2, 8.2), 9)
+    for k in range(5):  # fileira da frente, mais baixa e desencontrada
+        x = -5.2 + k * 2.6 + rnd.uniform(-0.25, 0.25)
+        _forest_tree_into(b, rnd, Vector((x, -0.9 + rnd.uniform(-0.2, 0.2), 0)), rnd.uniform(4.6, 5.8), 8)
+    for k in range(9):  # moitas tapando os troncos embaixo
+        x = -5.4 + k * 1.35 + rnd.uniform(-0.2, 0.2)
+        r = rnd.uniform(0.95, 1.25)
+        _leaf_clump(b, (x, rnd.uniform(-0.4, 0.1), r * 0.6), (r * 1.2, r, r * 1.05), rnd,
+                    FERN_DARK, FOREST_SUN, segments=8, rings=5)
+    return b.finish()
+
+
+def _plank(b, outline, thickness, color, y=0.0):
+    """Tábua com o contorno `outline` (pontos x, z) e espessura em Y."""
+    front = [b.bm.verts.new((x, y + thickness / 2, z)) for x, z in outline]
+    back = [b.bm.verts.new((x, y - thickness / 2, z)) for x, z in outline]
+    faces = [b.bm.faces.new(front), b.bm.faces.new(list(reversed(back)))]
+    n = len(outline)
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append(b.bm.faces.new((back[i], back[j], front[j], front[i])))
+    b._paint(faces, color)
+    return front + back
+
+
+def wood_arrow():
+    """Seta de madeira em dois mourões, apontando para +X (dos dois lados
+    igual, para virar 180° quando a curva é para o outro lado)."""
+    b = Builder("WoodArrow")
+    for x in (-0.8, 0.6):
+        post = b.cylinder((x, 0, 0), 0.1, 0.09, 2.15, BARK, segments=7)
+        _paint_gradient(b, post, 0, 2.15, BARK_DARK, BARK)
+    shape = [(-1.5, -0.24), (0.45, -0.24), (0.45, -0.6), (1.55, 0.0), (0.45, 0.6), (0.45, 0.24),
+             (-1.5, 0.24), (-1.2, 0.0)]
+    rim = [(x * 1.07, z * 1.2) for x, z in shape]
+    _plank(b, [(x, z + 1.75) for x, z in rim], 0.12, WOOD_DARK)
+    plank = _plank(b, [(x, z + 1.75) for x, z in shape], 0.2, WOOD)
+    _paint_gradient(b, plank, 1.15, 2.35, ARROW_WOOD, ARROW_WOOD_LIGHT)
+    for f in {f for v in plank for f in v.link_faces}:
+        f.smooth = False
+    # veios da madeira: riscos escuros ao longo da seta, dos dois lados
+    for z in (1.66, 1.84):
+        for side in (-1, 1):
+            b.box((-0.45, side * 0.105, z), (1.5, 0.02, 0.03), WOOD)
     return b.finish()
 
 
@@ -731,13 +781,14 @@ def forest_gate():
 
 
 def mountains(seed=71):
-    """Serra ao fundo, com o paredão da cachoeira do Piraí no meio.
-    A frente (+Y) fica virada para a pista. A água em si é desenhada no jogo
-    (Backdrop), na frente do paredão (y = 1,5), entre x = -5 e 5 e de z = 4 até 54."""
+    """Serra ao fundo: a cachoeira do Piraí cai de um paredão de pedra no vão
+    entre duas montanhas altas. A frente (+Y) fica virada para a pista. A água
+    em si é desenhada no jogo (Backdrop), na frente do paredão (y = 1,6), entre
+    x = -4 e 4 e de z = 2 até WATERFALL_TOP."""
     rnd = random.Random(seed)
     b = Builder("Mountains")
     # serra de trás: alta, azulada pela distância, com o pico atrás da cachoeira
-    back = [(0.0, -48.0, 74.0, 40.0, 1.3)]
+    back = [(0.0, -52.0, 78.0, 42.0, 1.3)]
     for k in range(7):
         x = -140 + k * 46 + rnd.uniform(-9, 9)
         if abs(x) < 20:
@@ -745,37 +796,45 @@ def mountains(seed=71):
         back.append((x, rnd.uniform(-75, -45), rnd.uniform(66, 92), rnd.uniform(48, 62), rnd.uniform(0, 6.28)))
     _ridge(b, (-175, 175), (-115, -10), (80, 22), back, (MOUNTAIN_FAR_DARK, MOUNTAIN_FAR, MOUNTAIN_FAR_TOP,
                                                          MOUNTAIN_FAR_ROCK, 98.0))
-    # serra da frente: verde de mata, aberta no meio para o paredão aparecer
-    front = []
-    for k in range(6):
-        x = (-1 if k % 2 else 1) * (34 + (k // 2) * 38 + rnd.uniform(-6, 6))
-        front.append((x, rnd.uniform(-28, -12), rnd.uniform(38, 56), rnd.uniform(30, 38), rnd.uniform(0, 6.28)))
+    # serra da frente: duas montanhas altas, uma de cada lado do vão da
+    # cachoeira, e morros mais baixos indo para os lados
+    front = [(-GORGE_PEAK_X, -6.0, 62.0, 36.0, 0.7), (GORGE_PEAK_X, -7.0, 58.0, 36.0, 2.9)]
+    for k in range(4):
+        x = (-1 if k % 2 else 1) * (62 + (k // 2) * 40 + rnd.uniform(-6, 6))
+        front.append((x, rnd.uniform(-28, -12), rnd.uniform(36, 50), rnd.uniform(30, 38), rnd.uniform(0, 6.28)))
 
-    def opening(x, y):
-        s = max(0.0, min(1.0, (abs(x) - 13.0) / 18.0))
-        return s * s * (3 - 2 * s)
+    def gorge(x, y):
+        """Vão entre as duas montanhas, cavado até o chão na frente do paredão."""
+        s = max(0.0, min(1.0, (abs(x) - GORGE_HALF) / 8.0))
+        s = s * s * (3 - 2 * s)
+        behind = max(0.0, min(1.0, (-y - 12.0) / 6.0))
+        return s + (1.0 - s) * behind
 
-    _ridge(b, (-165, 165), (-60, 18), (72, 16), front, (MOUNTAIN_DARK, MOUNTAIN, MOUNTAIN_TOP, CLIFF, 56.0),
-           mask=opening)
-    _hill_trees(b, rnd, front, opening, 70, (-150, 150), (-25, 16), FOREST_SHADE, FOREST_SUN, 2.6, 30)
-    # paredão da cachoeira: rocha com mata em cima e nos lados
-    b.box((0, -4, 28), (18, 10, 56), CLIFF)
-    for k in range(9):
-        _rock(b, (rnd.choice((-1, 1)) * rnd.uniform(6, 9), 1.0 + rnd.uniform(-0.5, 0.5), rnd.uniform(6, 50)),
-              (2.5, 1.6, 4.0), rnd, colors=(CLIFF, ROCK_DARK, ROCK), moss=True, detail=2)
-    for k in range(22):
-        side = -1 if k % 2 else 1
-        _leaf_clump(b, (side * rnd.uniform(10, 22), rnd.uniform(-2, 3), rnd.uniform(4, 60)), (5, 3.5, 4.2), rnd,
-                    FOREST_SHADE, FOREST_SUN, segments=8, rings=5)
-    for k in range(7):
-        _leaf_clump(b, (-12 + k * 4, rnd.uniform(-4, 1), 57 + rnd.uniform(-1, 1)), (4.5, 4, 3), rnd,
+    _ridge(b, (-165, 165), (-60, 18), (110, 26), front, (MOUNTAIN_DARK, MOUNTAIN, MOUNTAIN_TOP, CLIFF, 60.0),
+           mask=gorge)
+    _hill_trees(b, rnd, front, gorge, 90, (-150, 150), (-25, 16), FOREST_SHADE, FOREST_SUN, 2.6, 34)
+    # paredão da cachoeira, no fundo do vão: rocha com mata em cima
+    wall = b.box((0, -6, WATERFALL_TOP / 2), (2 * GORGE_HALF + 4, 14, WATERFALL_TOP), CLIFF)
+    _paint_gradient(b, wall, 0, WATERFALL_TOP, ROCK_DARK, CLIFF)
+    for f in {f for v in wall for f in v.link_faces}:
+        f.smooth = False
+    # blocos de pedra presos nas beiradas do paredão, dos dois lados da água
+    for side in (-1, 1):
+        for k in range(6):
+            z = 5 + k * (WATERFALL_TOP - 8) / 5 + rnd.uniform(-1.5, 1.5)
+            _rock(b, (side * rnd.uniform(5.2, 6.4), 1.0, z), (2.0, 1.4, 3.2), rnd,
+                  colors=(CLIFF, ROCK_DARK, ROCK), moss=True, detail=2)
+    # mata no alto do paredão, apoiada no topo
+    for k in range(5):
+        x = -6 + k * 3 + rnd.uniform(-0.5, 0.5)
+        _leaf_clump(b, (x, rnd.uniform(-9, -3), WATERFALL_TOP + 1.8), (3.6, 3.4, 2.8), rnd,
                     FOREST_SHADE, FOREST_SUN, segments=8, rings=5)
     # poço embaixo da cachoeira, com pedras em volta
-    res = bmesh.ops.create_circle(b.bm, cap_ends=True, segments=20, radius=11)
-    b._add(res["verts"], POOL, Matrix.Translation((0, 8, 0.5)))
+    res = bmesh.ops.create_circle(b.bm, cap_ends=True, segments=20, radius=10)
+    b._add(res["verts"], POOL, Matrix.Translation((0, 8, 0.2)))
     for k in range(10):
         a = k * math.pi / 9
-        _rock(b, (math.cos(a) * 11, 8 + math.sin(a) * 9, 0.8), (1.8, 1.4, 1.3), rnd, moss=False, detail=2)
+        _rock(b, (math.cos(a) * 10, 8 + math.sin(a) * 8, 0.6), (1.8, 1.4, 1.3), rnd, moss=False, detail=2)
     return b.finish()
 
 
@@ -798,7 +857,8 @@ def main():
     fern()
     rock_small()
     boulder()
-    cliff()
+    tree_wall()
+    wood_arrow()
     forest_gate()
     mountains()
     mat = bpy.data.materials.new("scenery")

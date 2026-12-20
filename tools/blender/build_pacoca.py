@@ -44,6 +44,7 @@ PAD = "#3E2B24"
 BANDANA = "#D93F7E"
 BANDANA_DOT = "#FFF1F6"
 TONGUE = "#F07A8A"
+BLUSH = "#F29A94"
 WRINKLE = "#B9773F"
 
 # Partes (índice de material provisório, usado para pintar e para os pesos)
@@ -299,9 +300,9 @@ def build_bandana(body):
     return [band, flap]
 
 
-EYE_SIZE = (0.068, 0.06, 0.072)
+EYE_SIZE = (0.073, 0.064, 0.077)
 EYE_YAW = 22  # os olhos olham um pouco para os lados
-LID_SIZE = (0.076, 0.07, 0.079)  # casca da pálpebra, um pouco maior que o olho
+LID_SIZE = (0.081, 0.074, 0.084)  # casca da pálpebra, um pouco maior que o olho
 LID_REST = 52  # graus: a pálpebra de cima cobre o olho acima desta elevação
 TONGUE_OFFSET = Vector((0.02, -0.04, -0.11))  # da ponta do nariz até o meio da língua
 
@@ -429,13 +430,24 @@ def paint(pos, nrm, part):
     col = mix(col, hex_rgb(BELLY), np.clip(chest * 0.9 + belly * 0.85, 0, 1))
     # focinho escuro, subindo um pouco entre os olhos
     nose = np.array(FEATURES["nose"][0][:])
-    muzzle = smoothstep(1.05, 0.8, ellipsoid_dist(pos, nose + (0, -0.04, -0.04), (0.19, 0.13, 0.12)))
-    brow = smoothstep(1.0, 0.7, ellipsoid_dist(pos, nose + (0, -0.05, 0.07), (0.05, 0.1, 0.08)))
-    col = mix(col, hex_rgb(MUZZLE), np.clip(muzzle + brow * 0.7, 0, 1))
+    # borda do focinho mais definida (pincelada firme), sem manchar as bochechas
+    muzzle = smoothstep(1.0, 0.9, ellipsoid_dist(pos, nose + (0, -0.04, -0.045), (0.17, 0.12, 0.11)))
+    brow = smoothstep(1.0, 0.75, ellipsoid_dist(pos, nose + (0, -0.05, 0.065), (0.035, 0.09, 0.07)))
+    col = mix(col, hex_rgb(MUZZLE), np.clip(muzzle + brow * 0.45, 0, 1))
+    # tom mais quente no meio do focinho, para não virar uma mancha chapada
+    snout = smoothstep(1.0, 0.3, ellipsoid_dist(pos, nose + (0, 0.0, -0.035), (0.09, 0.08, 0.05)))
+    col = mix(col, hex_rgb(MUZZLE) * 1.35, snout * muzzle * 0.5)
     # bochechas levemente claras
     for side in (-1, 1):
         cheek = smoothstep(1.0, 0.5, ellipsoid_dist(pos, (0.17 * side, 0.58, 0.76), (0.09, 0.08, 0.07)))
         col = mix(col, hex_rgb(BELLY), cheek * 0.45 * (muzzle < 0.5))
+        # bochecha corada, rosinha de leve embaixo de cada olho
+        blush = smoothstep(1.0, 0.2, ellipsoid_dist(pos, (0.22 * side, 0.55, 0.83), (0.07, 0.06, 0.045)))
+        col = mix(col, hex_rgb(BLUSH), blush * 0.75 * (muzzle < 0.3) * (ny > 0.0))
+        # sobrancelha: tufinho claro acima de cada olho, que dá expressão
+        eye_c = np.array(FEATURES["eye.L" if side < 0 else "eye.R"][0][:])
+        brow_dot = smoothstep(1.0, 0.55, ellipsoid_dist(pos, eye_c + (0.012 * side, 0.03, 0.105), (0.045, 0.05, 0.022)))
+        col = mix(col, hex_rgb(BELLY), brow_dot * 0.7 * (ny > 0.2))
     # rabinho escuro e almofadas das patas
     tail = smoothstep(1.3, 1.0, ellipsoid_dist(pos, np.array(FEATURES["tail"][0][:]), (0.075, 0.07, 0.075)))
     col = mix(col, hex_rgb(MUZZLE) * 1.1, tail * 0.9)
@@ -443,7 +455,7 @@ def paint(pos, nrm, part):
     for k, zz in enumerate((0.985, 1.02, 1.055)):
         arc = zz - 0.9 * x * x
         wr = smoothstep(0.009, 0.002, np.abs(z - arc)) * smoothstep(0.11 - 0.015 * k, 0.04, np.abs(x)) * (ny > 0.45) * (y > 0.4)
-        col = mix(col, hex_rgb(WRINKLE), wr * 0.7)
+        col = mix(col, hex_rgb(WRINKLE), wr * 0.45)
     col = mix(col, hex_rgb(PAD), smoothstep(0.05, 0.02, z) * smoothstep(-0.2, -0.6, nz))
     # dedinhos: risquinhos escuros entre os dedos, na frente das patas
     for side in (-1, 1):
@@ -455,8 +467,9 @@ def paint(pos, nrm, part):
                 col = mix(col, hex_rgb(PAD), line * 0.75)
     # contorno escuro em volta dos olhos (realça o olhar)
     for key in ("eye.L", "eye.R"):
-        ring = ellipsoid_dist(pos, np.array(FEATURES[key][0][:]), np.array(EYE_SIZE) * 1.18)
-        col = mix(col, hex_rgb(MUZZLE), smoothstep(1.35, 1.1, ring) * 0.85)
+        # só um traço fino, como delineador: o contorno largo deixava a cara cansada
+        ring = ellipsoid_dist(pos, np.array(FEATURES[key][0][:]), np.array(EYE_SIZE) * 1.12)
+        col = mix(col, hex_rgb(MUZZLE), smoothstep(1.16, 1.02, ring) * 0.9)
     # boca: risco do nariz para baixo que abre num sorriso
     nz0 = nose[2]
     front = (ny > 0.25) * (y > nose[1] - 0.2)

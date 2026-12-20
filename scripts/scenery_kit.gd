@@ -25,7 +25,8 @@ const ARAUCARIA := &"Araucaria"
 const FERN := &"Fern"
 const ROCK_SMALL := &"RockSmall"
 const BOULDER := &"Boulder"
-const CLIFF := &"Cliff"
+const TREE_WALL := &"TreeWall" ## mata fechada no fundo da curva fechada
+const WOOD_ARROW := &"WoodArrow" ## seta de madeira apontando para +X
 const FOREST_GATE := &"ForestGate"
 const MOUNTAINS := &"Mountains"
 
