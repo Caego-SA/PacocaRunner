@@ -128,13 +128,46 @@ CARROT = "#FFA84A"
 CARROT_DARK = "#F08A2E"
 CARROT_LEAF = "#4FA83A"
 CARROT_LEAF_LIGHT = "#8FD05A"
+DUMPSTER = "#3F8F6A"
+DUMPSTER_DARK = "#2C6B4E"
+DUMPSTER_LID = "#2E3A44"
+
+# Centro da cidade à noite (cenário 3)
+ASPHALT_TRIM = "#4A4F5E"
+CONCRETE = "#B9B4AE"
+CONCRETE_DARK = "#8D8A88"
+STEEL = "#5E6675"
+STEEL_DARK = "#3E4452"
+WINDOW_DARK = "#2C3550"
+WINDOW_DIM = "#46557A"
+WARM_LIGHTS = ("#FFD87A", "#FFC860", "#FFE6A8", "#FFB85A")
+COOL_LIGHTS = ("#BFE4FF", "#9FD2FF")
+SHOP_GLASS = "#FFE2A0"
+NEON_PINK = "#FF5FA2"
+NEON_CYAN = "#5FE3FF"
+NEON_LIME = "#B8FF6A"
+RED_LIGHT = "#FF4A3A"
+ROAD_SIGN = "#2E7D4F"
+SIGN_WHITE = "#F4F1EA"
+SKYLINE_BODIES = ("#2B3352", "#343C5E", "#3B3555", "#2F3A58", "#41456A")
 
 
 def rgb(h):
+    """Cor "#rrggbb" (ou ("#rrggbb", brilho), de lit()) para a camada de cor.
+    O brilho vai no alfa, invertido: alfa 1 é sem brilho (o padrão de tudo)."""
+    glow = 0.0
+    if isinstance(h, tuple):
+        h, glow = h
     h = h.lstrip("#")
     # Valores sRGB direto: o importador do Godot converte a cor dos vértices
     # para linear, e converter aqui também escureceria tudo duas vezes.
-    return [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)] + [1.0]
+    return [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)] + [1.0 - glow]
+
+
+def lit(h, glow=1.0):
+    """Cor que acende (janela, poste, letreiro): o toon soma a cor como
+    emissão, na força glow_strength do material, e o glow do ambiente espalha."""
+    return (h, glow)
 
 
 class Builder:
@@ -1157,6 +1190,218 @@ def _river_x(y):
     return 3.0 * math.sin((y - 8.0) * 0.12)
 
 
+# ---------------------------------------------------------------- cidade
+# Centro da cidade à noite: prédios com janelas acesas, postes de luz,
+# floreiras, ponto de ônibus, pórtico de entrada e a silhueta do fundo.
+# Prédios: frente (+Y) virada para a rua, parede da frente em y = depth / 2.
+CITY_GROUND_FLOOR = 3.6  # térreo com vitrines (o resto dos andares tem FLOOR_H)
+CITY_FLOOR_H = 3.0
+
+
+def _city_window(b, rnd, axis, plane, u, z, size_u, size_z, lit_chance, lights=WARM_LIGHTS, frame=None):
+    """Janela numa face: acesa (cor quente que brilha) ou apagada. axis "x" corre
+    em X numa face y = plane; axis "y" corre em Y numa face x = plane."""
+    on = rnd.random() < lit_chance
+    color = lit(rnd.choice(lights), rnd.uniform(0.75, 1.0)) if on else rnd.choice((WINDOW_DARK, WINDOW_DIM))
+    out = 0.04 if plane > 0 else -0.04
+    if axis == "x":
+        b.box((u, plane + out, z), (size_u, 0.08, size_z), color)
+        if frame:
+            b.box((u, plane + out * 1.5, z - size_z / 2 - 0.06), (size_u + 0.2, 0.14, 0.1), frame)
+    else:
+        b.box((plane + out, u, z), (0.08, size_u, size_z), color)
+        if frame:
+            b.box((plane + out * 1.5, u, z - size_z / 2 - 0.06), (0.14, size_u + 0.2, 0.1), frame)
+
+
+def city_building(name, width, depth, floors, facade, trim, seed, style="grid", lit_chance=0.55,
+                  roof="tank", neon=None, awning=None):
+    """Prédio do centro: térreo com vitrines acesas e marquise, andares com
+    janelas (style "grid": janelas soltas com peitoril; "bands": faixas de
+    vidro de escritório), cornija, e telhado com caixa-d'água, ar-condicionado
+    ou antena com luz vermelha. neon: letreiro vertical na quina da frente."""
+    rnd = random.Random(seed)
+    b = Builder(name)
+    hw, hd = width / 2, depth / 2
+    g = CITY_GROUND_FLOOR
+    height = g + floors * CITY_FLOOR_H
+    trim_light = _hex(_mix(trim, "#FFFFFF", 0.25))
+    b.box((0, 0, height / 2), (width, depth, height), facade)
+    # térreo: base mais escura, vitrines acesas e porta
+    b.box((0, 0, g / 2), (width + 0.12, depth + 0.12, g), trim)
+    shops = max(1, int(width // 3.2))
+    bay = width / shops
+    door = rnd.randrange(shops)
+    for i in range(shops):
+        x = -hw + (i + 0.5) * bay
+        if i == door:
+            b.box((x, hd + 0.08, 1.2), (1.3, 0.1, 2.4), lit(SHOP_GLASS, 0.6))
+            b.box((x, hd + 0.1, 2.5), (1.6, 0.12, 0.14), STEEL_DARK)
+        else:
+            b.box((x, hd + 0.08, 1.6), (bay - 0.7, 0.1, 2.2), lit(rnd.choice(WARM_LIGHTS), 0.85))
+            b.box((x, hd + 0.11, 0.42), (bay - 0.5, 0.12, 0.16), STEEL_DARK)  # peitoril da vitrine
+    # marquise (ou toldo colorido) sobre a calçada
+    if awning:
+        for i in range(shops):
+            x = -hw + (i + 0.5) * bay
+            b.prism((x, hd + 0.55, 2.95), (bay - 0.3, 1.1, 0.35), awning, rot=(0, 0, 0))
+    else:
+        b.box((0, hd + 0.6, 3.05), (width - 0.4, 1.2, 0.14), STEEL)
+    b.box((0, 0, g), (width + 0.35, depth + 0.35, 0.28), trim_light)
+    # andares
+    for f in range(floors):
+        z0 = g + f * CITY_FLOOR_H
+        zc = z0 + CITY_FLOOR_H * 0.55
+        for axis, plane, span in (("x", hd, width), ("y", hw, depth), ("y", -hw, depth)):
+            if style == "bands":
+                # faixa de vidro escuro com trechos acesos
+                n = max(2, int(span // 1.6))
+                cell = (span - 0.6) / n
+                for k in range(n):
+                    u = -(span - 0.6) / 2 + (k + 0.5) * cell
+                    _city_window(b, rnd, axis, plane, u, zc, cell - 0.12, 1.7, lit_chance, COOL_LIGHTS + WARM_LIGHTS[:2])
+            else:
+                n = max(1, int(span // 2.3))
+                cell = span / n
+                for k in range(n):
+                    u = -span / 2 + (k + 0.5) * cell
+                    _city_window(b, rnd, axis, plane, u, zc, 1.05, 1.45, lit_chance, frame=trim_light)
+        if style == "bands":
+            b.box((0, 0, z0 + 0.15), (width + 0.1, depth + 0.1, 0.3), trim)
+        elif f % 3 == 2:
+            b.box((0, 0, z0 + CITY_FLOOR_H), (width + 0.16, depth + 0.16, 0.16), trim_light)
+    # pilares nas quinas da frente
+    for sx in (-1, 1):
+        b.box((sx * (hw - 0.15), hd + 0.05, g + floors * CITY_FLOOR_H / 2), (0.4, 0.2, floors * CITY_FLOOR_H), trim)
+    # cornija e telhado
+    b.box((0, 0, height + 0.25), (width + 0.4, depth + 0.4, 0.5), trim)
+    b.box((0, 0, height + 0.6), (width - 0.4, depth - 0.4, 0.2), _hex(_mix(facade, "#000000", 0.3)))
+    if roof == "tank":
+        b.box((rnd.uniform(-hw + 2, hw - 2), rnd.uniform(-hd + 2, hd - 2), height + 1.6), (2.2, 2.2, 1.8), CONCRETE_DARK)
+        b.box((rnd.uniform(-hw + 1.5, hw - 1.5), -hd + 1.5, height + 1.0), (1.4, 1.0, 0.8), STEEL)
+    elif roof == "antenna":
+        b.box((0, 0, height + 1.2), (width * 0.5, depth * 0.5, 1.6), _hex(_mix(facade, "#000000", 0.2)))
+        b.cylinder((0, 0, height + 2.0), 0.12, 0.05, 7.0, STEEL, segments=6)
+        b.sphere((0, 0, height + 9.1), (0.28, 0.28, 0.28), lit(RED_LIGHT, 1.0), segments=8, rings=5)
+    elif roof == "sign":
+        for sx in (-1, 1):
+            b.box((sx * width * 0.3, hd - 1.0, height + 1.4), (0.12, 0.12, 2.0), STEEL_DARK)
+        b.box((0, hd - 0.9, height + 2.2), (width * 0.75, 0.2, 1.4), lit(NEON_CYAN, 0.9))
+        b.box((0, hd - 0.78, height + 2.2), (width * 0.62, 0.08, 0.5), WINDOW_DARK)
+    for _ in range(3):  # aparelhos de ar-condicionado nas laterais
+        side = rnd.choice((-1, 1))
+        z = g + rnd.randrange(floors) * CITY_FLOOR_H + 0.6
+        b.box((side * (hw + 0.3), rnd.uniform(-hd + 1, hd - 1), z), (0.6, 0.8, 0.5), CONCRETE)
+    if neon:
+        # letreiro vertical na quina da frente, virado para a rua
+        x = hw - 0.9
+        b.box((x, hd + 0.75, g + 3.0), (0.3, 1.2, 4.0), STEEL_DARK)
+        b.box((x, hd + 0.75, g + 3.0), (0.36, 1.0, 3.7), lit(neon, 1.0))
+        for k in range(3):
+            b.box((x, hd + 0.75, g + 1.8 + k * 1.2), (0.42, 0.6, 0.12), WINDOW_DARK)
+    return b.finish()
+
+
+def city_lamp():
+    """Poste de rua moderno (6 m) com braço sobre a pista e luminária acesa."""
+    b = Builder("CityLamp")
+    b.cylinder((0, 0, 0), 0.22, 0.18, 0.5, STEEL_DARK, segments=8)
+    b.cylinder((0, 0, 0.5), 0.09, 0.07, 5.6, STEEL, segments=8)
+    b.box((0, 0.8, 5.95), (0.08, 1.7, 0.08), STEEL)
+    b.box((0, 1.55, 5.86), (0.4, 0.75, 0.16), STEEL_DARK)
+    b.box((0, 1.55, 5.76), (0.32, 0.62, 0.06), lit("#FFF0C0", 1.0))
+    # faixinha refletiva no meio do poste
+    b.cylinder((0, 0, 2.6), 0.095, 0.095, 0.3, lit("#FFD87A", 0.35), segments=8)
+    return b.finish()
+
+
+def city_planter(seed=101):
+    """Floreira de concreto com uma árvore de copa redonda."""
+    rnd = random.Random(seed)
+    b = Builder("CityPlanter")
+    b.box((0, 0, 0.3), (1.6, 1.6, 0.6), CONCRETE)
+    b.box((0, 0, 0.62), (1.4, 1.4, 0.06), "#4A3A2E")
+    b.cylinder((0, 0, 0.6), 0.13, 0.1, 2.0, TRUNK_DARK, segments=7)
+    _leaf_clump(b, (0, 0, 3.0), (1.3, 1.3, 1.1), rnd, LEAF_SHADE, LEAF_SUN)
+    _leaf_clump(b, (0.5, 0.3, 3.6), (0.8, 0.8, 0.7), rnd, LEAF_SHADE, LEAF_SUN)
+    return b.finish()
+
+
+def bus_stop():
+    """Ponto de ônibus: cobertura, vidro no fundo, banco e um painel aceso."""
+    b = Builder("BusStop")
+    for x in (-1.5, 1.5):
+        b.box((x, -0.5, 1.3), (0.1, 0.1, 2.6), STEEL)
+    b.box((0, -0.55, 1.4), (3.0, 0.06, 2.0), WINDOW_DIM)
+    b.box((0, 0.0, 2.65), (3.4, 1.6, 0.12), STEEL_DARK)
+    b.box((0, -0.2, 0.5), (2.2, 0.45, 0.08), WOOD)
+    b.box((0, -0.2, 0.25), (0.1, 0.3, 0.5), STEEL)
+    # painel de propaganda aceso na ponta
+    b.box((1.62, 0.0, 1.35), (0.12, 1.2, 2.0), STEEL_DARK)
+    b.box((1.62, 0.0, 1.4), (0.16, 1.0, 1.7), lit("#FFD6E8", 0.8))
+    b.box((1.62, 0.0, 1.6), (0.18, 0.7, 0.5), lit(NEON_PINK, 0.6))
+    return b.finish()
+
+
+def city_gate():
+    """Pórtico de entrada do centro: dois postes de aço, viga treliçada e a
+    placa verde de rua (o texto é escrito no jogo), com luzinhas em cima."""
+    b = Builder("CityGate")
+    for x in (-5.4, 5.4):
+        b.cylinder((x, 0, 0), 0.26, 0.2, 5.6, STEEL, segments=8)
+        b.box((x, 0, 0.2), (0.7, 0.7, 0.4), CONCRETE_DARK)
+    for z in (5.0, 5.6):
+        b.box((0, 0, z), (11.2, 0.22, 0.18), STEEL)
+    for k in range(10):
+        x = -5.0 + k * (10.0 / 9)
+        b.box((x, 0, 5.3), (0.08, 0.16, 0.7), STEEL_DARK, rot=(0, 35 if k % 2 else -35, 0))
+    b.box((0, 0.05, 4.15), (6.6, 0.18, 1.45), ROAD_SIGN)
+    b.box((0, 0.03, 4.15), (6.3, 0.18, 1.2), _hex(_mix(ROAD_SIGN, "#FFFFFF", 0.08)))
+    for x in (-2.6, 2.6):
+        b.box((x, 0.05, 4.95), (0.1, 0.1, 0.25), STEEL_DARK)
+    for k in range(7):
+        b.sphere((-3.0 + k, -0.15, 4.98), (0.09, 0.09, 0.09), lit("#FFE6A8", 1.0), segments=6, rings=4)
+    return b.finish()
+
+
+def skyline(seed=111):
+    """Silhueta do centro no fundo (300 m de largura): prédios escuros com
+    janelas acesas espalhadas, antenas com luz vermelha e alguns letreiros.
+    Frente (+Y) virada para a pista."""
+    rnd = random.Random(seed)
+    b = Builder("Skyline")
+    for row, (y0, h0, h1) in enumerate(((-40.0, 40.0, 90.0), (-12.0, 18.0, 52.0), (10.0, 10.0, 28.0))):
+        x = -150.0 + rnd.uniform(0, 8)
+        while x < 150.0:
+            w = rnd.uniform(9, 20)
+            h = rnd.uniform(h0, h1) * (1.0 - 0.35 * (abs(x) / 150.0) ** 2)
+            d = rnd.uniform(10, 18)
+            y = y0 + rnd.uniform(-4, 4)
+            cx = x + w / 2
+            body = rnd.choice(SKYLINE_BODIES)
+            b.box((cx, y, h / 2), (w, d, h), body)
+            if rnd.random() < 0.35:  # degrau no topo
+                b.box((cx, y, h + 3), (w * 0.6, d * 0.6, 6), body)
+            # janelas acesas na frente (só algumas, para a noite parecer viva)
+            floors = int(h // 3.2)
+            cols = max(2, int(w // 2.4))
+            for f in range(1, floors):
+                if rnd.random() < 0.35:
+                    continue
+                for c in range(cols):
+                    if rnd.random() < 0.3:
+                        u = cx - w / 2 + (c + 0.5) * w / cols
+                        b.box((u, y + d / 2 + 0.1, f * 3.2 + 1.2), (w / cols * 0.6, 0.2, 1.3),
+                              lit(rnd.choice(WARM_LIGHTS + COOL_LIGHTS[:1]), rnd.uniform(0.6, 1.0)))
+            if h > 45 and rnd.random() < 0.5:
+                b.box((cx, y, h + 6), (0.4, 0.4, 12), STEEL_DARK)
+                b.sphere((cx, y, h + 12.5), (0.8, 0.8, 0.8), lit(RED_LIGHT, 1.0), segments=6, rings=4)
+            elif rnd.random() < 0.2:
+                b.box((cx, y + d / 2 + 0.3, h - 3), (w * 0.7, 0.3, 2.2), lit(rnd.choice((NEON_PINK, NEON_CYAN, NEON_LIME)), 0.9))
+            x += w + rnd.uniform(0.5, 4) + row
+    return b.finish()
+
+
 # ---------------------------------------------------------------- objetos da corrida
 # Todos com a base no chão (z = 0) e do tamanho da colisão do obstacle.gd.
 # A frente (-Y no Blender) fica virada para a Paçoca, que vem de +Z no Godot.
@@ -1193,6 +1438,27 @@ def crate():
         for sx, sz in ((-1, -1), (1, 1)):
             x = sx * (w / 2 - 0.2) * side
             b.box((x, side * (d / 2 + 0.055), h / 2 + sz * (h / 2 - 0.2)), (0.04, 0.02, 0.04), NAIL)
+    return b.finish()
+
+
+def dumpster():
+    """Caçamba de lixo verde (1,4 x 1,0 x 1,6 m), o caixote do centro:
+    corpo um pouco mais largo em cima, tampa escura, alças e rodinhas."""
+    b = Builder("Dumpster")
+    w, d, h = 1.4, 1.0, 1.6
+    b.box((0, 0, 0.95), (w - 0.06, d - 0.06, 1.3), DUMPSTER)
+    b.box((0, 0, 1.55), (w, d, 0.1), DUMPSTER_DARK)
+    b.box((0, 0.06, 1.64), (w - 0.04, d - 0.1, 0.08), DUMPSTER_LID, rot=(-4, 0, 0))
+    for z in (0.55, 1.15):  # frisos
+        b.box((0, 0, z), (w + 0.02, d + 0.02, 0.08), DUMPSTER_DARK)
+    for sx in (-1, 1):
+        b.box((sx * (w / 2 + 0.06), 0, 1.25), (0.06, 0.5, 0.06), STEEL)
+        for sy in (-1, 1):
+            b.box((sx * 0.5, sy * 0.32, 0.22), (0.1, 0.1, 0.16), STEEL_DARK)
+            b.cylinder((sx * 0.5, sy * 0.32, 0.0), 0.12, 0.12, 0.14, WHEEL, segments=10, rot=(0, 90, 0))
+    # adesivo de reciclagem na frente
+    b.box((0, -d / 2 - 0.01, 0.85), (0.4, 0.03, 0.4), STRIPE_WHITE)
+    b.box((0, -d / 2 - 0.02, 0.85), (0.22, 0.03, 0.22), DUMPSTER_DARK, rot=(0, 45, 0))
     return b.finish()
 
 
@@ -1401,7 +1667,19 @@ def main():
     wood_arrow()
     forest_gate()
     mountains()
+    city_building("CityShop", 9.0, 8.0, 2, "#C98F6B", "#6A4A3E", 121, roof="tank", neon=NEON_PINK,
+                  awning=STRIPE_RED, lit_chance=0.7)
+    city_building("CityBlock", 12.0, 10.0, 5, "#D9CDB8", "#7A6E66", 122, roof="tank", lit_chance=0.6)
+    city_building("CityTowerSlim", 8.0, 8.0, 8, "#9A5A4E", "#5A3A36", 123, roof="antenna", lit_chance=0.5)
+    city_building("CityOffice", 11.0, 9.0, 7, "#6F8C84", "#3E4E52", 124, style="bands", roof="sign", lit_chance=0.45)
+    city_building("CityTower", 10.0, 10.0, 11, "#5C6F94", "#34405A", 125, style="bands", roof="antenna", lit_chance=0.4)
+    city_lamp()
+    city_planter()
+    bus_stop()
+    city_gate()
+    skyline()
     crate()
+    dumpster()
     barrier()
     awning()
     fruit_cart()

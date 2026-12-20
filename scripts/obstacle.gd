@@ -86,7 +86,7 @@ func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOW
 		return
 	var size := SIZE_BLOCK
 	var bottom := 0.0
-	var model := SceneryKit.CRATE
+	var model := SceneryKit.DUMPSTER if biome == PatternGenerator.Biome.CITY else SceneryKit.CRATE
 	match kind:
 		PatternGenerator.Obstacle.LOW:
 			size = SIZE_LOW

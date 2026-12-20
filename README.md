@@ -17,7 +17,7 @@ Controles: ← → ou A D trocam de faixa e viram nas curvas, ↑ W ou Espaço p
 
 A Paçoca corre pelo calçadão do rio, com casas enxaimel de um lado e o rio do outro. A pista tem retas, rampas, curvas suaves inclinadas (a Paçoca acompanha sozinha), curvas fechadas de 90° (vire no tempo certo, seguindo a seta na casa do fundo ou, na floresta, a seta de madeira na frente da mata) e buracos com água (pule). Raspar de lado num obstáculo faz a Paçoca tropeçar e perder um pouco de velocidade.
 
-Depois de 800 m, a Paçoca passa por um pórtico de madeira e entra na trilha da cachoeira do Piraí: estrada de terra no meio da mata, com a serra e a cachoeira ao fundo e pedras grandes no lugar dos caixotes. A distância percorrida aparece no canto da tela.
+Depois de 800 m, a Paçoca passa por um pórtico de madeira e entra na trilha da cachoeira do Piraí: estrada de terra no meio da mata, com a serra e a cachoeira ao fundo e pedras grandes no lugar dos caixotes. Aos 1600 m, a mata acaba e a Paçoca passa pela placa verde do "Centro da Cidade": anoitece, as janelas dos prédios acendem dos dois lados da avenida, e caçambas de lixo ficam no lugar dos caixotes. A distância percorrida aparece no canto da tela.
 
 Cenoura: de vez em quando aparece uma cenoura numa faixa. Pegando, a Paçoca ganha turbo por 5 segundos: corre com o dobro da velocidade, com riscos de vento passando pela tela, derruba qualquer obstáculo no caminho, passa direto pelos portões e vira sozinha nas curvas. Uma barra "Turbo" mostra o tempo que resta.
 
@@ -32,7 +32,7 @@ Trechos especiais: de vez em quando a rua desce para um canal e a Paçoca segue 
 ## Modelos
 Os modelos são gerados por script no Blender 5.0:
 - `blender -b -P tools/blender/build_pacoca.py` grava `assets/models/pacoca.glb` (malha, esqueleto e animações) e `assets/textures/pacoca_albedo.png` (textura pintada de 1024 px).
-- `blender -b -P tools/blender/build_scenery.py` grava `assets/models/scenery.glb` com as peças do calçadão do rio: cerca, hortênsias, poste com a faixa de Joinville, palmeira, árvore, casas enxaimel, igreja, ponte de treliça e morros; e as da floresta: árvores da mata, araucária, samambaia, pedras com musgo, mata fechada e seta de madeira das curvas, pórtico e o vale da Cascata Piraí (morros de mata fechada, paredões de rocha, cachoeira em duas quedas, rio, ponte, quiosque e casinha).
+- `blender -b -P tools/blender/build_scenery.py` grava `assets/models/scenery.glb` com as peças do calçadão do rio: cerca, hortênsias, poste com a faixa de Joinville, palmeira, árvore, casas enxaimel, igreja, ponte de treliça e morros; e as da floresta: árvores da mata, araucária, samambaia, pedras com musgo, mata fechada e seta de madeira das curvas, pórtico e o vale da Cascata Piraí (morros de mata fechada, paredões de rocha, cachoeira em duas quedas, rio, ponte, quiosque e casinha); e as do centro da cidade à noite: prédios com janelas acesas, poste de luz, floreira, ponto de ônibus, pórtico de entrada, caçamba e a silhueta do fundo.
 - `godot --rendering-driver opengl3 -s tools/icons/render_icons.gd` desenha o ícone do jogo e os do Android em `assets/icons/` (precisa de tela).
 - `python tools/audio/build_sounds.py` (Python 3 com numpy e ffmpeg) grava os efeitos em `assets/audio/sfx/` e a música em loop `assets/audio/music/corrida.ogg`, tudo por síntese.
 

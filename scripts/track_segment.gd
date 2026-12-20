@@ -71,6 +71,13 @@ const PROP_CLEARANCE := {
 	SceneryKit.ARAUCARIA: 3.0,
 	SceneryKit.FERN: 0.6,
 	SceneryKit.ROCK_SMALL: 0.8,
+	SceneryKit.CITY_SHOP: 5.0,
+	SceneryKit.CITY_BLOCK: 6.5,
+	SceneryKit.CITY_TOWER_SLIM: 5.0,
+	SceneryKit.CITY_OFFICE: 6.0,
+	SceneryKit.CITY_TOWER: 6.5,
+	SceneryKit.CITY_PLANTER: 1.0,
+	SceneryKit.BUS_STOP: 1.8,
 }
 const CLEARANCE_SAMPLE_STEP := 1.0 ## metros entre os pontos da rua conferidos
 const CLEARANCE_HEIGHT := 4.0 ## rua mais alta ou mais baixa que isso não conta
@@ -95,6 +102,27 @@ const MAT_STRIPE := preload("res://materials/toon_stripe.tres")
 const MAT_DIRT := preload("res://materials/toon_dirt.tres")
 const MAT_VERGE := preload("res://materials/toon_verge.tres")
 const MAT_FOREST_FLOOR := preload("res://materials/toon_forest_floor.tres")
+# Centro da cidade à noite: asfalto, calçada de concreto e prédios dos dois lados.
+const MAT_ASPHALT := preload("res://materials/toon_asphalt.tres")
+const MAT_SIDEWALK := preload("res://materials/toon_sidewalk.tres")
+const MAT_CITY_FLOOR := preload("res://materials/toon_city_floor.tres")
+const CITY_FRONT_GAP := 2.6 ## calçada larga entre a borda e a fachada dos prédios da frente
+const CITY_BACK_ROW := 15.0 ## onde começa a fileira de torres de trás (a partir da borda)
+const CITY_BUILDING_GAP := Vector2(0.3, 1.6) ## vão entre um prédio e o outro (mínimo, máximo)
+const CITY_BACK_CHANCE := 0.8
+const CITY_FRONT_BUILDINGS: Array[StringName] = [
+	SceneryKit.CITY_SHOP, SceneryKit.CITY_SHOP, SceneryKit.CITY_BLOCK, SceneryKit.CITY_TOWER_SLIM, SceneryKit.CITY_OFFICE,
+]
+const CITY_BACK_BUILDINGS: Array[StringName] = [
+	SceneryKit.CITY_TOWER, SceneryKit.CITY_TOWER, SceneryKit.CITY_OFFICE, SceneryKit.CITY_TOWER_SLIM,
+]
+const CITY_PLANTER_OFFSET := 0.9 ## floreiras a partir da borda da calçada
+const CITY_PLANTER_SPACING := 8.0
+const CITY_PLANTER_CHANCE := 0.6
+const BUS_STOP_OFFSET := 1.3
+const BUS_STOP_CHANCE := 0.18
+const BUS_STOP_ROOM := 3.0 ## sem floreira a menos disso do ponto de ônibus
+const CITY_SIGN_TEXT := "Centro\nda Cidade"
 const GATE_SIGN_TEXT := "Trilha da\nCachoeira do Piraí"
 const GATE_SIGN_FONT := preload("res://assets/fonts/baloo2_extrabold.tres")
 const GATE_SIGN_HEIGHT := 4.15
@@ -142,9 +170,9 @@ var rise := 0.0
 var turn := 0 ## -1 esquerda, 1 direita, 0 sem curva
 ## Desafio de ortografia deste segmento (null se não tiver).
 var challenge: WordBank.Challenge
-## Cenário do segmento (PatternGenerator.Biome): calçadão do rio ou floresta.
+## Cenário do segmento (PatternGenerator.Biome): calçadão do rio, floresta ou centro.
 var biome: int = PatternGenerator.Biome.TOWN
-## Primeiro segmento da floresta: ganha o pórtico da trilha.
+## Primeiro segmento do cenário: ganha o pórtico da trilha (floresta) ou o do centro.
 var biome_entry := false
 var _mat_road: Material = MAT_ROAD
 var _mat_curb: Material = MAT_CURB
@@ -205,6 +233,10 @@ func is_corner() -> bool:
 
 func is_forest() -> bool:
 	return biome == PatternGenerator.Biome.FOREST
+
+
+func is_city() -> bool:
+	return biome == PatternGenerator.Biome.CITY
 
 
 func is_special() -> bool:
@@ -325,6 +357,11 @@ func _build_geometry() -> void:
 		_mat_curb = MAT_VERGE
 		_mat_curb_plain = MAT_VERGE
 		_mat_grass = MAT_FOREST_FLOOR
+	elif is_city():
+		_mat_road = MAT_ASPHALT
+		_mat_curb = MAT_SIDEWALK
+		_mat_curb_plain = MAT_SIDEWALK
+		_mat_grass = MAT_CITY_FLOOR
 	_collect_road_points()
 	match kind:
 		PatternGenerator.Segment.CORNER_LEFT, PatternGenerator.Segment.CORNER_RIGHT:
@@ -356,8 +393,10 @@ func _build_geometry() -> void:
 				_add_lamp((geometry_start + length) / 2.0, TOWN_SIDE)
 			if kind == PatternGenerator.Segment.STRAIGHT and not is_forest():
 				_build_stripes()
-	if biome_entry:
+	if biome_entry and is_forest():
 		_build_forest_gate()
+	elif biome_entry and is_city():
+		_build_city_gate()
 	_flush_props()
 
 
@@ -365,11 +404,16 @@ func _build_corner() -> void:
 	var far := CORNER_APPROACH + ROAD_WIDTH
 	_build_sides(geometry_start, CORNER_APPROACH, 0.0, 0.0)
 	_build_road(geometry_start, far, 0.0, 0.0)
-	# Casa enxaimel (ou mata fechada, na floresta) no fundo: quem não vira, bate nela.
+	# Casa enxaimel (mata fechada, na floresta; prédio, no centro) no fundo:
+	# quem não vira, bate nela.
 	var span := ROAD_WIDTH + 2.0 * CURB_WIDTH
 	if is_forest():
 		var wall_basis := Basis(Vector3.UP, PI).scaled(Vector3(span / TREE_WALL_WIDTH, 1.0, 1.0))
 		_add_prop(SceneryKit.TREE_WALL, Transform3D(wall_basis, Vector3(0.0, 0.0, -far)))
+	elif is_city():
+		var size: Vector2 = SceneryKit.CITY_BUILDING_SIZE[SceneryKit.CITY_BLOCK]
+		var block_basis := Basis(Vector3.UP, PI).scaled(Vector3(span / size.x, 1.0, 1.0))
+		_add_prop(SceneryKit.CITY_BLOCK, Transform3D(block_basis, Vector3(0.0, 0.0, -far - size.y / 2.0)))
 	else:
 		var house_basis := Basis(Vector3.UP, PI).scaled(Vector3(span / SceneryKit.HOUSE_WIDTH, 1.0, 1.0))
 		_add_prop(SceneryKit.HOUSE, Transform3D(house_basis, Vector3(0.0, 0.0, -far - SceneryKit.HOUSE_DEPTH / 2.0)))
@@ -469,7 +513,7 @@ func _build_swept(s0: float, s1: float, curb_material: Material) -> void:
 	for side in [-1.0, 1.0]:
 		_add_sweep(s0, s1, side * ROAD_WIDTH / 2.0, side * edge, -ROAD_THICKNESS, CURB_HEIGHT, curb_material, false)
 		var far: float = side * (edge + _ground_width(side))
-		if side == TOWN_SIDE or is_forest():
+		if _wide_ground(side):
 			_add_sweep(s0, s1, side * edge, far, GRASS_TOP - GROUND_DEPTH, GRASS_TOP, _mat_grass, true)
 		else:
 			_add_sweep(s0, s1, side * edge, far, GRASS_TOP - GRASS_THICKNESS, GRASS_TOP, _mat_grass, false)
@@ -599,8 +643,13 @@ func _add_box(size: Vector3, center: Vector3, material: Material, parent: Node3D
 
 # --- Cenário ---
 
+## Chão largo dos dois lados na floresta e no centro; no calçadão, só do lado das casas.
+func _wide_ground(side: float) -> bool:
+	return side == TOWN_SIDE or biome != PatternGenerator.Biome.TOWN
+
+
 func _ground_width(side: float) -> float:
-	return TOWN_GROUND_WIDTH if side == TOWN_SIDE or is_forest() else RIVER_GROUND_WIDTH
+	return TOWN_GROUND_WIDTH if _wide_ground(side) else RIVER_GROUND_WIDTH
 
 
 ## Chão ao lado da calçada: gramado largo do lado das casas; do lado do rio,
@@ -608,7 +657,7 @@ func _ground_width(side: float) -> float:
 func _add_ground(side: float, piece_length: float, parent: Node3D) -> void:
 	var width := _ground_width(side)
 	var x := side * (ROAD_WIDTH / 2.0 + CURB_WIDTH + width / 2.0)
-	if side == TOWN_SIDE or is_forest():
+	if _wide_ground(side):
 		_add_box(Vector3(width, GROUND_DEPTH, piece_length), Vector3(x, GRASS_TOP - GROUND_DEPTH / 2.0, 0.0), _mat_grass, parent)
 		return
 	_add_box(Vector3(width, GRASS_THICKNESS, piece_length), Vector3(x, GRASS_TOP - GRASS_THICKNESS / 2.0, 0.0), _mat_grass, parent)
@@ -622,6 +671,9 @@ func _scatter_side(side: float, s0: float, s1: float) -> void:
 		return
 	if is_forest():
 		_scatter_forest(side, s0, s1)
+		return
+	if is_city():
+		_scatter_city(side, s0, s1)
 		return
 	var edge := ROAD_WIDTH / 2.0 + CURB_WIDTH
 	var facing := side * PI / 2.0 # frente da peça virada para a rua
@@ -667,27 +719,81 @@ func _scatter_forest(side: float, s0: float, s1: float) -> void:
 			_place(tree, s, x, GRASS_TOP, _rng.randf() * TAU, _random_scale())
 
 
+## Centro da cidade: floreiras e ponto de ônibus na calçada, poste de luz,
+## uma fileira de prédios baixos colados na calçada e torres atrás.
+func _scatter_city(side: float, s0: float, s1: float) -> void:
+	var edge := ROAD_WIDTH / 2.0 + CURB_WIDTH
+	var facing := side * PI / 2.0 # frente da peça virada para a rua
+	var bus_s := NAN
+	if s1 - s0 > 2.0 * BUS_STOP_ROOM and _rng.randf() < BUS_STOP_CHANCE:
+		bus_s = (s0 + s1) / 2.0
+		_place(SceneryKit.BUS_STOP, bus_s, side * (edge + BUS_STOP_OFFSET), GRASS_TOP, facing)
+	for s in _stops(s0, s1, CITY_PLANTER_SPACING, CITY_PLANTER_CHANCE):
+		if is_nan(bus_s) or absf(s - bus_s) > BUS_STOP_ROOM:
+			_place(SceneryKit.CITY_PLANTER, s, side * (edge + CITY_PLANTER_OFFSET), GRASS_TOP, _rng.randf() * TAU)
+	if side != TOWN_SIDE:
+		_add_lamp((s0 + s1) / 2.0, side) # o do outro lado vem do _build_sides
+	_city_row(side, s0, s1, edge + CITY_FRONT_GAP, CITY_FRONT_BUILDINGS, 1.0)
+	_city_row(side, s0, s1, edge + CITY_BACK_ROW, CITY_BACK_BUILDINGS, CITY_BACK_CHANCE)
+
+
+## Prédios lado a lado entre s0 e s1, com a fachada a `front` metros do meio
+## da rua. Nenhum passa do fim do trecho (o próximo segmento começa os dele).
+func _city_row(side: float, s0: float, s1: float, front: float, choices: Array[StringName], chance: float) -> void:
+	var s := s0 + _rng.randf_range(0.0, CITY_BUILDING_GAP.y)
+	while s < s1:
+		var building: StringName = choices[_rng.randi() % choices.size()]
+		var size: Vector2 = SceneryKit.CITY_BUILDING_SIZE[building]
+		var x := side * (front + size.y / 2.0)
+		# na curva suave, a fileira de dentro é mais curta que o meio da rua
+		var stretch := _arc_factor(x)
+		var width := size.x * stretch
+		if s + width > s1:
+			break
+		if _rng.randf() < chance:
+			_place(building, s + width / 2.0, x, GRASS_TOP, side * PI / 2.0)
+		s += width + _rng.randf_range(CITY_BUILDING_GAP.x, CITY_BUILDING_GAP.y) * stretch
+
+
+## Quantos metros do meio da rua cabem em um metro na lateral x (curva suave).
+func _arc_factor(x: float) -> float:
+	if not is_curve():
+		return 1.0
+	return CURVE_RADIUS / maxf(CURVE_RADIUS - turn * x, 1.0)
+
+
 ## Pórtico de madeira com a placa da trilha, na entrada da floresta.
 func _build_forest_gate() -> void:
+	_build_entry_gate(SceneryKit.FOREST_GATE, GATE_SIGN_TEXT, Color("#FFF3D6"), Color("#5A3A20"))
+
+
+## Pórtico de aço com a placa verde de rua, na entrada do centro da cidade.
+func _build_city_gate() -> void:
+	_build_entry_gate(SceneryKit.CITY_GATE, CITY_SIGN_TEXT, Color("#F4F1EA"), Color("#1E4A30"))
+
+
+func _build_entry_gate(prop: StringName, text: String, color: Color, outline: Color) -> void:
 	var s := geometry_start + GATE_DISTANCE_ON_ENTRY
-	_add_prop(SceneryKit.FOREST_GATE, Transform3D(path_basis(s), path_point_local(s, 0.0)))
+	_add_prop(prop, Transform3D(path_basis(s), path_point_local(s, 0.0)))
 	var label := Label3D.new()
-	label.text = GATE_SIGN_TEXT
+	label.text = text
 	label.font = GATE_SIGN_FONT
 	label.font_size = 80
 	label.outline_size = 16
 	label.pixel_size = 0.005
-	label.modulate = Color("#FFF3D6")
-	label.outline_modulate = Color("#5A3A20")
+	label.modulate = color
+	label.outline_modulate = outline
 	label.transform = Transform3D(path_basis(s), path_point_local(s, 0.0) + path_basis(s) * Vector3(0.0, GATE_SIGN_HEIGHT, 0.15))
 	_geometry.add_child(label)
 
 
-## Poste com a faixa de Joinville, em cima da calçada, com o braço sobre a rua.
+## Poste com a faixa de Joinville (ou poste de luz, no centro), em cima da
+## calçada, com o braço sobre a rua.
 func _add_lamp(s: float, side: float) -> void:
 	if is_forest():
 		return
-	_place(SceneryKit.LAMP_POST, s, side * (ROAD_WIDTH / 2.0 + LAMP_OFFSET), CURB_HEIGHT, side * PI / 2.0)
+	var lamp := SceneryKit.CITY_LAMP if is_city() else SceneryKit.LAMP_POST
+	_place(lamp, s, side * (ROAD_WIDTH / 2.0 + LAMP_OFFSET), CURB_HEIGHT, side * PI / 2.0)
 
 
 ## Posições ao longo do trecho, com espaçamento e chance de cada uma aparecer.
@@ -720,7 +826,7 @@ func _place(prop: StringName, s: float, x: float, height: float, yaw: float, sca
 func _ground_point(s: float, x: float) -> Vector3:
 	var edge := ROAD_WIDTH / 2.0 + CURB_WIDTH
 	var side := signf(x)
-	var wide := side == TOWN_SIDE or is_forest()
+	var wide := _wide_ground(side)
 	if absf(x) <= edge or not wide or is_zero_approx(path_roll(s)):
 		return path_point_local(s, x)
 	var width := _ground_width(side)

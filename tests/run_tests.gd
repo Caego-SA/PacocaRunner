@@ -262,7 +262,10 @@ func test_biome_by_distance() -> void:
 	check(Generator.biome_at(0.0) == Generator.Biome.TOWN, "largada deveria ser no calçadão")
 	check(Generator.biome_at(Generator.FOREST_DISTANCE - 1.0) == Generator.Biome.TOWN, "floresta cedo demais")
 	check(Generator.biome_at(Generator.FOREST_DISTANCE) == Generator.Biome.FOREST, "floresta não começou")
-	check(Generator.biome_at(Generator.FOREST_DISTANCE * 3.0) == Generator.Biome.FOREST, "floresta acabou")
+	check(Generator.biome_at(Generator.CITY_DISTANCE - 1.0) == Generator.Biome.FOREST, "floresta acabou cedo demais")
+	check(Generator.biome_at(Generator.CITY_DISTANCE) == Generator.Biome.CITY, "cidade não começou")
+	check(Generator.biome_at(Generator.CITY_DISTANCE * 3.0) == Generator.Biome.CITY, "cidade acabou")
+	check(Generator.CITY_DISTANCE > Generator.FOREST_DISTANCE, "cidade antes da floresta")
 
 
 func test_apple_spacing() -> void:
