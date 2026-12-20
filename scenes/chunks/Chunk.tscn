@@ -1,0 +1,87 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/chunk.gd" id="1_chunk"]
+[ext_resource type="Material" path="res://materials/toon_ground.tres" id="2_ground"]
+[ext_resource type="Material" path="res://materials/toon_curb.tres" id="3_curb"]
+[ext_resource type="Material" path="res://materials/toon_wall.tres" id="4_wall"]
+[ext_resource type="Material" path="res://materials/toon_post.tres" id="5_post"]
+[ext_resource type="Material" path="res://materials/toon_stripe.tres" id="6_stripe"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_road"]
+size = Vector2(7.5, 20)
+
+[sub_resource type="BoxMesh" id="BoxMesh_curb"]
+size = Vector3(2, 0.25, 20)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall"]
+size = Vector3(1, 2.5, 20)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_post"]
+top_radius = 0.08
+bottom_radius = 0.1
+height = 3.5
+radial_segments = 8
+rings = 1
+
+[sub_resource type="BoxMesh" id="BoxMesh_stripe"]
+size = Vector3(0.12, 0.02, 4)
+
+[node name="Chunk" type="Node3D"]
+script = ExtResource("1_chunk")
+
+[node name="Road" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -10)
+mesh = SubResource("PlaneMesh_road")
+surface_material_override/0 = ExtResource("2_ground")
+
+[node name="CurbLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.75, 0.125, -10)
+mesh = SubResource("BoxMesh_curb")
+surface_material_override/0 = ExtResource("3_curb")
+
+[node name="CurbRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.75, 0.125, -10)
+mesh = SubResource("BoxMesh_curb")
+surface_material_override/0 = ExtResource("3_curb")
+
+[node name="WallLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.25, 1.25, -10)
+mesh = SubResource("BoxMesh_wall")
+surface_material_override/0 = ExtResource("4_wall")
+
+[node name="WallRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.25, 1.25, -10)
+mesh = SubResource("BoxMesh_wall")
+surface_material_override/0 = ExtResource("4_wall")
+
+[node name="PostLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.2, 2, -5)
+mesh = SubResource("CylinderMesh_post")
+surface_material_override/0 = ExtResource("5_post")
+
+[node name="PostRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.2, 2, -15)
+mesh = SubResource("CylinderMesh_post")
+surface_material_override/0 = ExtResource("5_post")
+
+[node name="StripeLeftA" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.25, 0.01, -4)
+mesh = SubResource("BoxMesh_stripe")
+surface_material_override/0 = ExtResource("6_stripe")
+
+[node name="StripeLeftB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.25, 0.01, -14)
+mesh = SubResource("BoxMesh_stripe")
+surface_material_override/0 = ExtResource("6_stripe")
+
+[node name="StripeRightA" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.25, 0.01, -4)
+mesh = SubResource("BoxMesh_stripe")
+surface_material_override/0 = ExtResource("6_stripe")
+
+[node name="StripeRightB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.25, 0.01, -14)
+mesh = SubResource("BoxMesh_stripe")
+surface_material_override/0 = ExtResource("6_stripe")
+
+[node name="Items" type="Node3D" parent="."]

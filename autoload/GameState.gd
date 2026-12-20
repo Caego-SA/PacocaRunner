@@ -6,7 +6,7 @@ signal state_changed(new_state: State)
 signal score_changed(score: int)
 signal coins_changed(coins: int)
 signal speed_changed(speed: float)
-signal run_ended(final_score: int)
+signal run_ended(final_score: int, is_record: bool)
 
 enum State { MENU, RUNNING, PAUSED, GAME_OVER }
 
@@ -21,6 +21,8 @@ var distance: float = 0.0
 var coins: int = 0
 var score: int = 0
 
+var _autostart := false
+
 
 func _process(delta: float) -> void:
 	if state != State.RUNNING:
@@ -33,15 +35,32 @@ func _process(delta: float) -> void:
 	_update_score()
 
 
+## Dificuldade de 0 a 1, proporcional à velocidade atual.
+func difficulty() -> float:
+	return inverse_lerp(START_SPEED, MAX_SPEED, speed)
+
+
+func go_to_menu() -> void:
+	_reset()
+	_set_state(State.MENU)
+
+
 func start_run() -> void:
-	speed = START_SPEED
-	distance = 0.0
-	coins = 0
-	score = 0
-	speed_changed.emit(speed)
-	coins_changed.emit(coins)
-	score_changed.emit(score)
+	_reset()
 	_set_state(State.RUNNING)
+
+
+## Recarrega a cena e começa a corrida direto, sem passar pelo menu.
+func restart() -> void:
+	_autostart = true
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func consume_autostart() -> bool:
+	var value := _autostart
+	_autostart = false
+	return value
 
 
 func add_coin() -> void:
@@ -54,8 +73,8 @@ func end_run() -> void:
 	if state != State.RUNNING:
 		return
 	_set_state(State.GAME_OVER)
-	SaveManager.submit_score(score)
-	run_ended.emit(score)
+	var is_record := SaveManager.submit_score(score)
+	run_ended.emit(score, is_record)
 
 
 func toggle_pause() -> void:
@@ -63,6 +82,16 @@ func toggle_pause() -> void:
 		_set_state(State.PAUSED)
 	elif state == State.PAUSED:
 		_set_state(State.RUNNING)
+
+
+func _reset() -> void:
+	speed = START_SPEED
+	distance = 0.0
+	coins = 0
+	score = 0
+	speed_changed.emit(speed)
+	coins_changed.emit(coins)
+	score_changed.emit(score)
 
 
 func _update_score() -> void:

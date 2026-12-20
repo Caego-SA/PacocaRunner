@@ -24,7 +24,7 @@ scripts/         um .gd por cena
 shaders/         toon.gdshader (luz em faixas) e outline.gdshader (casco invertido)
 materials/       materiais .tres que usam os shaders
 assets/          models (.glb), audio, textures
-tests/           testes GUT (lógica pura)
+tests/           testes de lógica pura (run_tests.gd, sem dependências)
 ```
 
 ## Arte
@@ -36,9 +36,11 @@ tests/           testes GUT (lógica pura)
 ```
 godot --headless --import                      # importa os assets
 godot --headless --quit-after 60               # roda o jogo por 60 frames e mostra erros
+godot --headless -s tests/run_tests.gd         # testes de lógica (sai com código 1 se falhar)
 godot --headless --export-release "Web"        # também "Linux" e "Windows"
 ```
-Antes de abrir PR: rodar o import e o jogo headless sem nenhum `SCRIPT ERROR`.
+Antes de abrir PR: rodar o import, os testes e o jogo headless sem nenhum `SCRIPT ERROR`.
+Lógica que não depende de nós (sorteio, pontuação) vai em classes `RefCounted` testáveis, como `PatternGenerator`.
 
 ## Escopo
 Siga o roadmap por fases do plano. Tudo fora do MVP (loja, missões, biomas extras, placar online) vai para uma issue com o rótulo `depois`, não para o código.
