@@ -21,7 +21,7 @@ Depois de 800 m, a Paçoca passa por um pórtico de madeira e entra na trilha da
 
 Cenoura: de vez em quando aparece uma cenoura numa faixa. Pegando, a Paçoca ganha turbo por 5 segundos: corre com o dobro da velocidade, com riscos de vento passando pela tela, derruba qualquer obstáculo no caminho, passa direto pelos portões e vira sozinha nas curvas. Uma barra "Turbo" mostra o tempo que resta.
 
-Desafios de ortografia: de vez em quando aparece no alto da tela uma palavra com uma parte faltando (s, ss, ç, z, j, g, r ou rr), e na pista surgem três portões, um por faixa, cada um com uma opção. Só o portão com a grafia certa abre; o errado segura a Paçoca e a corrida acaba mostrando a palavra certa. Cada acerto vale 50 pontos. As palavras ficam em `scripts/word_bank.gd`.
+Desafios de ortografia: de vez em quando aparece no alto da tela uma palavra com uma parte faltando (s, ss, ç, z, j, g, r, rr, x ou ch), e na pista surgem três portões, um por faixa, cada um com uma opção. Só o portão com a grafia certa abre; o errado segura a Paçoca e a corrida acaba mostrando a palavra certa. Cada acerto vale 50 pontos. As palavras ficam em `scripts/word_bank.gd`.
 
 Loja e álbum: os biscoitos de cada corrida ficam guardados. Na Loja dá para comprar melhorias (ímã e cenoura duram mais, biscoito vale mais pontos), itens (patinete que aguenta uma batida, largada turbo) e adereços para a Paçoca (óculos escuros, laço, chapéu de festa, chapéu de palha, coroa de flores). Cada palavra acertada vai para o Álbum, separada por grafia; completar uma página dá 200 biscoitos. Com a dica falada ligada, a voz do aparelho lê a palavra do desafio.
 
