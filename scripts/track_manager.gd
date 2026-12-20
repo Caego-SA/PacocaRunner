@@ -8,6 +8,8 @@ const SAFE_SEGMENTS := 3 ## retas vazias no começo da corrida
 const KEEP_BEHIND := 1 ## segmentos mantidos atrás da Paçoca
 ## A palavra do desafio aparece quando faltam uns segundos até os portões.
 const CHALLENGE_ANNOUNCE_TIME := 5.0
+## Quantos segmentos anteriores o cenário de um novo segmento precisa respeitar.
+const SCENERY_NEIGHBORS := 4
 
 var _segments: Array[TrackSegment] = []
 var _generator := PatternGenerator.new()
@@ -69,6 +71,7 @@ func _append(kind: int, empty: bool, challenge: WordBank.Challenge = null) -> vo
 		previous.next = segment
 		if previous.is_corner():
 			start_offset = TrackSegment.ROAD_WIDTH / 2.0
+	segment.neighbors.assign(_segments.slice(maxi(_segments.size() - SCENERY_NEIGHBORS, 0)))
 	segment.setup(kind, start_offset, _generator, GameState.difficulty(), empty, challenge)
 	if challenge:
 		_pending_challenges.append(segment)

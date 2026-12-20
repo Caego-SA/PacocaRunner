@@ -9,6 +9,7 @@ const MAT_HIGH := preload("res://materials/toon_high.tres")
 const MAT_CART := preload("res://materials/toon_cart.tres")
 ## Material que usa as cores pintadas nos vértices (o buraco).
 const MAT_VERTEX := preload("res://materials/toon_scenery.tres")
+const MAT_STRIPE := preload("res://materials/toon_stripe.tres")
 
 ## Caixote de madeira: desviar.
 const SIZE_BLOCK := Vector3(1.4, 1.6, 1.0)
@@ -26,7 +27,18 @@ const PIT_RADIUS := Vector2(1.02, 0.85) ## meia largura (X) e meio comprimento (
 const PIT_SIDES := 28
 const PIT_WOBBLE := 0.16 ## quanto o contorno foge da elipse
 const PIT_LIFT := 0.012 ## acima da rua, para não piscar com ela
-const PIT_RIM := 1.22 ## borda de terra em volta, em proporção do raio
+const PIT_BERM := 1.12 ## topo do montinho de terra em volta, em proporção do raio
+const PIT_RIM := 1.4 ## fim da terra em volta, em proporção do raio
+## Altura do montinho de terra: mais alto atrás, para o buraco aparecer de longe.
+const PIT_BERM_NEAR := 0.1
+const PIT_BERM_FAR := 0.3
+## Cone de obra atrás do buraco: avisa de longe que ali tem que pular.
+const CONE_HEIGHT := 0.7
+const CONE_RADIUS := 0.22
+const CONE_BAND_HEIGHT := 0.1
+const CONE_OFFSET := 0.45 ## para o lado, no máximo
+const CONE_BEHIND := 1.5 ## atrás do buraco, em proporção do meio comprimento
+const COLOR_PIT_BERM := Color("#B8946C")
 const PIT_HIT_SIZE := Vector3(1.4, 0.35, 1.0) ## colisão: só quem pisa no meio cai
 const PIT_STONES := 5
 const COLOR_PIT_DEEP := Color("#1A120E")
@@ -94,7 +106,32 @@ func _setup_pit() -> void:
 	shape.size = PIT_HIT_SIZE
 	_shape.shape = shape
 	_shape.position.y = PIT_HIT_SIZE.y / 2.0
+	_add_cone()
 	set_physics_process(false)
+
+
+## Cone laranja e branco atrás do buraco, visível de longe.
+func _add_cone() -> void:
+	var cone := CylinderMesh.new()
+	cone.top_radius = CONE_RADIUS * 0.15
+	cone.bottom_radius = CONE_RADIUS
+	cone.height = CONE_HEIGHT
+	cone.radial_segments = 12
+	var body := MeshInstance3D.new()
+	body.mesh = cone
+	body.material_override = MAT_CART
+	body.position = Vector3(randf_range(-CONE_OFFSET, CONE_OFFSET), CONE_HEIGHT / 2.0, -PIT_RADIUS.y * CONE_BEHIND)
+	add_child(body)
+	var band := CylinderMesh.new()
+	band.top_radius = CONE_RADIUS * 0.5
+	band.bottom_radius = CONE_RADIUS * 0.62
+	band.height = CONE_BAND_HEIGHT
+	band.radial_segments = 12
+	var stripe := MeshInstance3D.new()
+	stripe.mesh = band
+	stripe.material_override = MAT_STRIPE
+	stripe.position = Vector3(0.0, 0.03, 0.0)
+	body.add_child(stripe)
 
 
 ## Buraco de contorno orgânico: anéis do fundo escuro até a borda de terra.
@@ -112,7 +149,7 @@ func _build_pit_mesh() -> ArrayMesh:
 		var wobble := 0.6 * sin(2.0 * angle + phases[0]) + 0.3 * sin(3.0 * angle + phases[1]) + 0.2 * sin(5.0 * angle + phases[2])
 		radius.append(1.0 + PIT_WOBBLE * wobble + rng.randf_range(-0.03, 0.03))
 	# anéis: (proporção do raio, altura)
-	var rings := [[0.0, 0.0], [0.45, 0.0], [0.78, 0.0], [0.97, 0.0], [1.0, 0.0], [PIT_RIM, 0.0]]
+	var rings := [[0.0, 0.0], [0.45, 0.0], [0.78, 0.0], [0.97, 0.0], [1.0, 0.0], [PIT_BERM, 1.0], [PIT_RIM, 0.0]]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for ring in rings.size():
@@ -122,9 +159,9 @@ func _build_pit_mesh() -> ArrayMesh:
 			var r: float = radius[i] * scale
 			if ring == rings.size() - 1:
 				r += rng.randf_range(-0.08, 0.12) # borda de terra irregular
-			var point := Vector3(cos(angle) * PIT_RADIUS.x * r, 0.0, sin(angle) * PIT_RADIUS.y * r)
+			var height: float = rings[ring][1] * _berm_height(angle)
+			var point := Vector3(cos(angle) * PIT_RADIUS.x * r, height, sin(angle) * PIT_RADIUS.y * r)
 			st.set_color(_pit_color(ring, angle))
-			st.set_normal(Vector3.UP)
 			st.add_vertex(point)
 	for ring in rings.size() - 1:
 		for i in PIT_SIDES:
@@ -138,8 +175,14 @@ func _build_pit_mesh() -> ArrayMesh:
 			st.add_index(b)
 			st.add_index(c)
 			st.add_index(d)
-	_add_pit_stones(st, radius, rng)
+	st.generate_normals()
+	_add_pit_stones(st, radius, rng, rings.size() * PIT_SIDES)
 	return st.commit()
+
+
+## Altura do montinho de terra no ângulo dado (atrás é mais alto).
+func _berm_height(angle: float) -> float:
+	return lerpf(PIT_BERM_NEAR, PIT_BERM_FAR, clampf(-sin(angle) * 0.5 + 0.5, 0.0, 1.0))
 
 
 ## Cor de cada anel. Ângulo com seno negativo = lado de -Z, à frente da Paçoca.
@@ -154,18 +197,20 @@ func _pit_color(ring: int, angle: float) -> Color:
 			return COLOR_PIT_WALL_NEAR.lerp(COLOR_PIT_WALL_FAR, far)
 		4:
 			return COLOR_PIT_EDGE
+		5:
+			return COLOR_PIT_BERM
 		_:
 			return COLOR_PIT_DIRT
 
 
 ## Pedrinhas soltas na beirada (losangos baixos).
-func _add_pit_stones(st: SurfaceTool, radius: Array[float], rng: RandomNumberGenerator) -> void:
-	var base := PIT_SIDES * 6
+func _add_pit_stones(st: SurfaceTool, radius: Array[float], rng: RandomNumberGenerator, first_vertex: int) -> void:
+	var base := first_vertex
 	for k in PIT_STONES:
 		var i := rng.randi_range(0, PIT_SIDES - 1)
 		var angle := TAU * i / PIT_SIDES
 		var r := radius[i] * rng.randf_range(1.05, 1.25)
-		var center := Vector3(cos(angle) * PIT_RADIUS.x * r, 0.0, sin(angle) * PIT_RADIUS.y * r)
+		var center := Vector3(cos(angle) * PIT_RADIUS.x * r, _berm_height(angle) * 0.8, sin(angle) * PIT_RADIUS.y * r)
 		var size := rng.randf_range(0.06, 0.11)
 		var top := center + Vector3(0.0, size * 0.6, 0.0)
 		var corners: Array[Vector3] = []

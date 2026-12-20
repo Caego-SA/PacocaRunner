@@ -56,6 +56,20 @@ const PALM_SPACING := 8.0
 const PALM_CHANCE := 0.6
 const PROP_SCALE_MIN := 0.85
 const PROP_SCALE_MAX := 1.2
+## Raio de cada peça para não invadir a rua de outro segmento (casas depois
+## de uma curva fechada, por exemplo). Cerca e poste ficam de fora: acompanham a rua.
+const PROP_CLEARANCE := {
+	SceneryKit.HOUSE: 5.0,
+	SceneryKit.HOUSE_SMALL: 4.5,
+	SceneryKit.TREE: 2.5,
+	SceneryKit.PALM: 1.5,
+	SceneryKit.HYDRANGEA: 1.0,
+	SceneryKit.HYDRANGEA_PINK: 1.0,
+}
+const CLEARANCE_SAMPLE_STEP := 1.0 ## metros entre os pontos da rua conferidos
+const CLEARANCE_HEIGHT := 4.0 ## rua mais alta ou mais baixa que isso não conta
+## Depois de uma curva fechada, o trecho da próxima rua que também fica livre.
+const CORNER_EXIT_CLEARANCE := 30.0
 
 const OBSTACLE_SCENE := preload("res://scenes/Obstacle.tscn")
 const COIN_SCENE := preload("res://scenes/Coin.tscn")
@@ -88,6 +102,10 @@ var next: TrackSegment = null
 
 ## Cópias de cada peça do cenário, juntadas numa MultiMesh no fim da montagem.
 var _props: Dictionary = {}
+## Segmentos anteriores próximos: o cenário deste não pode cair na rua deles.
+var neighbors: Array[TrackSegment] = []
+## Pontos do meio das ruas vizinhas (locais), onde não pode ter cenário.
+var _road_points: PackedVector3Array = PackedVector3Array()
 var _rng := RandomNumberGenerator.new()
 
 @onready var _geometry: Node3D = $Geometry
@@ -201,6 +219,7 @@ func global_exit() -> Transform3D:
 func _build_geometry() -> void:
 	_rng.randomize()
 	_props.clear()
+	_collect_road_points()
 	match kind:
 		PatternGenerator.Segment.CORNER_LEFT, PatternGenerator.Segment.CORNER_RIGHT:
 			_build_corner()
@@ -404,8 +423,38 @@ func _random_scale() -> Vector3:
 ## Coloca uma peça em pé no caminho (distância s, lateral x), acima do chão.
 func _place(prop: StringName, s: float, x: float, height: float, yaw: float, scale: Vector3 = Vector3.ONE) -> void:
 	var point := path_point_local(s, x) + Vector3(0.0, height, 0.0)
+	if PROP_CLEARANCE.has(prop) and _blocks_road(point, PROP_CLEARANCE[prop] * maxf(scale.x, scale.z)):
+		return
 	var prop_basis := Basis(Vector3.UP, path_yaw(s) + yaw).scaled(scale)
 	_add_prop(prop, Transform3D(prop_basis, point))
+
+
+## Junta os pontos das ruas que o cenário deste segmento não pode cobrir:
+## a dos segmentos anteriores e, na curva fechada, a da rua que sai dela.
+func _collect_road_points() -> void:
+	_road_points.clear()
+	for neighbor in neighbors:
+		if not is_instance_valid(neighbor):
+			continue
+		var s := neighbor.geometry_start
+		while s <= neighbor.length:
+			_road_points.append(to_local(neighbor.path_point(s, 0.0)))
+			s += CLEARANCE_SAMPLE_STEP
+	if is_corner():
+		var exit := exit_transform()
+		var d := 0.0
+		while d <= CORNER_EXIT_CLEARANCE:
+			_road_points.append(exit * Vector3(0.0, 0.0, -d))
+			d += CLEARANCE_SAMPLE_STEP
+
+
+## A peça (centro em point, raio radius) cairia em cima de alguma rua vizinha?
+func _blocks_road(point: Vector3, radius: float) -> bool:
+	var limit := ROAD_WIDTH / 2.0 + CURB_WIDTH + radius
+	for road in _road_points:
+		if absf(road.y - point.y) < CLEARANCE_HEIGHT and Vector2(road.x - point.x, road.z - point.z).length() < limit:
+			return true
+	return false
 
 
 func _add_prop(prop: StringName, prop_transform: Transform3D) -> void:
