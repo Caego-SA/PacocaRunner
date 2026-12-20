@@ -26,6 +26,9 @@ var _last_biome: int = PatternGenerator.Biome.TOWN
 
 
 func _ready() -> void:
+	# depois de perder uma vida, a pista nova começa no ponto de volta
+	_track_length = GameState.track_start
+	_last_biome = PatternGenerator.biome_at(_track_length)
 	for i in SAFE_SEGMENTS:
 		_append(PatternGenerator.Segment.STRAIGHT, true)
 	_current = _segments[0]

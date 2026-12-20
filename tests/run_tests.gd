@@ -35,6 +35,7 @@ func _init() -> void:
 	test_special_spacing()
 	test_shop_prices()
 	test_album_pages()
+	test_lives()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -359,3 +360,17 @@ func test_album_pages() -> void:
 			check(gap >= 0 and word.substr(gap, rule.length()) == rule.to_upper(), "lacuna fora do lugar em %s" % word)
 	check(WordBank.album_gap("NADA DISSO") == -1, "lacuna de palavra fora do banco")
 	check(total == WordBank.WORDS.size(), "álbum tem %d palavras, banco tem %d" % [total, WordBank.WORDS.size()])
+
+
+func test_lives() -> void:
+	var lives := Lives.new()
+	check(lives.left == Lives.MAX_LIVES, "corrida deveria começar com todas as vidas")
+	for i in Lives.MAX_LIVES - 1:
+		check(lives.lose(), "ainda deveria sobrar vida depois da batida %d" % (i + 1))
+	check(not lives.lose(), "a última batida deveria acabar a corrida")
+	check(lives.left == 0, "vidas não podem ficar negativas")
+	check(not lives.lose() and lives.left == 0, "bater sem vidas não pode dar vida negativa")
+	lives.refill()
+	check(lives.left == Lives.MAX_LIVES, "corrida nova deveria encher as vidas")
+	check(is_equal_approx(Lives.respawn_distance(500.0), 500.0 - Lives.RESPAWN_BACK), "volta errada depois de perder vida")
+	check(Lives.respawn_distance(Lives.RESPAWN_BACK * 0.5) == 0.0, "volta não pode passar da largada")

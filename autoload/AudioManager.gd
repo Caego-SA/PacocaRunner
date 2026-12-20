@@ -71,6 +71,7 @@ func _ready() -> void:
 	GameState.challenge_shown.connect(_on_challenge_shown)
 	GameState.challenge_answered.connect(_on_challenge_answered)
 	GameState.run_ended.connect(_on_run_ended)
+	GameState.life_lost.connect(_on_life_lost)
 	GameState.state_changed.connect(_on_state_changed)
 	SaveManager.audio_options_changed.connect(_on_audio_options_changed)
 	_on_state_changed(GameState.state)
@@ -155,6 +156,10 @@ func _on_run_ended(_score: int, is_record: bool, _reason: String) -> void:
 	if is_record:
 		await get_tree().create_timer(RECORD_DELAY, true).timeout
 		play(&"record")
+
+
+func _on_life_lost(_reason: String, _lives_left: int) -> void:
+	play(&"crash")
 
 
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:

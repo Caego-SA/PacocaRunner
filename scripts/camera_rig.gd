@@ -33,6 +33,7 @@ var _initialized := false
 
 func _ready() -> void:
 	GameState.run_ended.connect(_on_run_ended)
+	GameState.life_lost.connect(_on_life_lost)
 	GameState.stumbled.connect(_on_stumbled)
 
 
@@ -73,6 +74,11 @@ func _process(delta: float) -> void:
 
 
 func _on_run_ended(_score: int, _is_record: bool, _reason: String) -> void:
+	_shake_left = SHAKE_TIME
+	_shake_strength = SHAKE_STRENGTH
+
+
+func _on_life_lost(_reason: String, _lives_left: int) -> void:
 	_shake_left = SHAKE_TIME
 	_shake_strength = SHAKE_STRENGTH
 
