@@ -1,18 +1,9 @@
 [gd_resource type="ShaderMaterial" format=3]
 
 [ext_resource type="Shader" path="res://shaders/toon.gdshader" id="1_toon"]
-[ext_resource type="Shader" path="res://shaders/outline.gdshader" id="2_outline"]
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_outline"]
-render_priority = 0
-shader = ExtResource("2_outline")
-shader_parameter/outline_color = Color(0.08, 0.05, 0.04, 1)
-shader_parameter/outline_width = 0.025
 
 [resource]
 render_priority = 0
-next_pass = SubResource("ShaderMaterial_outline")
 shader = ExtResource("1_toon")
-shader_parameter/albedo = Color(0.29, 0.56, 0.85, 1)
-shader_parameter/bands = 3
-shader_parameter/shadow_strength = 0.45
+shader_parameter/albedo = Color(0.243, 0.482, 0.878, 1)
+shader_parameter/specular_amount = 0.2

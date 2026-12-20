@@ -1,8 +1,8 @@
-# Paçoca Run
+# Paçoca Adventure
 
-Infinite runner 3D em cel shading estrelado pela Paçoca, uma bulldog francesa fulva. Feito em Godot 4.8.
+Endless runner 3D em estilo cartoon pintado, em tela vertical, estrelado pela Paçoca, uma bulldog francesa fulva de bandana rosa, pelas ruas de Joinville. Feito em Godot 4.8.
 
-![Protótipo da Fase 1](docs/fase1.png)
+![Visual atual](docs/visual.png)
 
 ## Como rodar
 1. Instale o [Godot 4.8](https://godotengine.org/download) (versão padrão, não a .NET).

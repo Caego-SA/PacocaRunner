@@ -7,15 +7,41 @@
 [ext_resource type="PackedScene" path="res://scenes/Hud.tscn" id="5_hud"]
 [ext_resource type="Script" path="res://scripts/swipe_input.gd" id="6_swipe"]
 
+[sub_resource type="ProceduralSkyMaterial" id="Sky_material"]
+sky_top_color = Color(0.169, 0.525, 0.859, 1)
+sky_horizon_color = Color(0.812, 0.925, 1, 1)
+sky_curve = 0.12
+ground_bottom_color = Color(0.62, 0.74, 0.82, 1)
+ground_horizon_color = Color(0.812, 0.925, 1, 1)
+sun_angle_max = 20.0
+sun_curve = 0.1
+
+[sub_resource type="Sky" id="Sky_day"]
+sky_material = SubResource("Sky_material")
+radiance_size = 0
+
 [sub_resource type="Environment" id="Environment_sky"]
-background_mode = 1
-background_color = Color(0.55, 0.78, 0.95, 1)
-ambient_light_source = 2
-ambient_light_color = Color(1, 1, 1, 1)
-ambient_light_energy = 0.45
+background_mode = 2
+sky = SubResource("Sky_day")
+ambient_light_source = 1
+reflected_light_source = 1
+tonemap_mode = 0
+glow_enabled = true
+glow_intensity = 0.35
+glow_strength = 0.9
+glow_bloom = 0.04
+glow_blend_mode = 1
+glow_hdr_threshold = 0.95
 fog_enabled = true
-fog_light_color = Color(0.55, 0.78, 0.95, 1)
-fog_density = 0.012
+fog_mode = 1
+fog_light_color = Color(0.82, 0.91, 0.97, 1)
+fog_sun_scatter = 0.15
+fog_depth_curve = 1.4
+fog_depth_begin = 18.0
+fog_depth_end = 110.0
+fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_saturation = 1.08
 
 [node name="Game" type="Node3D"]
 script = ExtResource("1_game")
@@ -24,8 +50,15 @@ script = ExtResource("1_game")
 environment = SubResource("Environment_sky")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866025, 0, -0.5, 0.383022, 0.642788, 0.663414, 0.321394, -0.766044, 0.556670, 0, 10, 0)
-light_energy = 1.1
+transform = Transform3D(-0.503871, -0.621641, 0.599730, 0.000000, 0.694310, 0.719676, -0.863779, 0.362624, -0.349843, 0, 10, 0)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 0.95
+shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 1.5
+shadow_blur = 1.5
+directional_shadow_mode = 1
+directional_shadow_max_distance = 25.0
 
 [node name="TrackManager" type="Node3D" parent="."]
 script = ExtResource("2_track")
@@ -34,7 +67,7 @@ script = ExtResource("2_track")
 
 [node name="CameraRig" type="Camera3D" parent="." node_paths=PackedStringArray("target")]
 transform = Transform3D(1, 0, 0, 0, 0.978148, 0.207912, 0, -0.207912, 0.978148, 0, 2.5, 4)
-fov = 70.0
+fov = 66.0
 script = ExtResource("4_camera")
 target = NodePath("../Player")
 

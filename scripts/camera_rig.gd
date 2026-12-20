@@ -4,16 +4,16 @@ extends Camera3D
 
 @export var target: Node3D
 
-const HEIGHT := 2.5
-const DISTANCE := 4.0 ## metros atrás da Paçoca
-const LOOK_HEIGHT := 0.8
-const LOOK_AHEAD := 4.0 ## metros à frente da Paçoca
+const HEIGHT := 2.1
+const DISTANCE := 3.9 ## metros atrás da Paçoca
+const LOOK_HEIGHT := 0.5
+const LOOK_AHEAD := 7.0 ## metros à frente da Paçoca
 const YAW_SMOOTH := 6.0
 const HEIGHT_SMOOTH := 4.0
 const ROLL_FACTOR := 0.6 ## quanto da inclinação da pista a câmera acompanha
 const ROLL_SMOOTH := 5.0
-const BASE_FOV := 70.0
-const MAX_FOV := 80.0
+const BASE_FOV := 66.0
+const MAX_FOV := 74.0
 const SHAKE_TIME := 0.35
 const SHAKE_STRENGTH := 0.25
 const STUMBLE_SHAKE := 0.12
