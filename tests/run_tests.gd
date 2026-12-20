@@ -30,6 +30,10 @@ func _init() -> void:
 	test_challenge_spacing()
 	test_biome_by_distance()
 	test_carrot_spacing()
+	test_special_rows()
+	test_special_spacing()
+	test_shop_prices()
+	test_album_pages()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -272,3 +276,65 @@ func test_carrot_spacing() -> void:
 				since_last = 0
 				carrots += 1
 		check(carrots > 0, "nenhuma cenoura em 500 trechos (semente %d)" % seed_value)
+
+
+func test_special_rows() -> void:
+	for seed_value in range(1, 21):
+		var gen := Generator.new(seed_value)
+		for difficulty in [0.0, 0.5, 1.0]:
+			for i in 200:
+				var row := gen.make_special_row(difficulty)
+				var blocks := row.count(Generator.Obstacle.BLOCK)
+				check(blocks >= 1 and blocks <= 2, "trecho especial com %d caixotes: %s" % [blocks, row])
+				check(gen.free_lane(row) >= 0, "trecho especial sem faixa livre: %s" % [row])
+
+
+func test_special_spacing() -> void:
+	for seed_value in range(1, 21):
+		var gen := Generator.new(seed_value)
+		var since := Generator.SPECIAL_MIN_GAP
+		var count := 0
+		for i in 2000:
+			var distance := i * 20.0
+			var previous := Generator.Segment.STRAIGHT if i % 3 != 0 else Generator.Segment.CORNER_LEFT
+			var special := gen.roll_special(previous, distance)
+			since += 1
+			if special:
+				count += 1
+				check(previous == Generator.Segment.STRAIGHT, "trecho especial depois de curva")
+				check(distance >= Generator.SPECIAL_FIRST_DISTANCE, "trecho especial cedo demais: %.0f m" % distance)
+				check(since >= Generator.SPECIAL_MIN_GAP, "trechos especiais perto demais: %d" % since)
+				since = 0
+		check(count > 0, "nenhum trecho especial em 2000 trechos (semente %d)" % seed_value)
+
+
+func test_shop_prices() -> void:
+	for id in ShopCatalog.ORDER:
+		check(ShopCatalog.ENTRIES.has(id), "item da loja sem cadastro: %s" % id)
+		check(ShopCatalog.price(id) > 0, "preço inicial inválido: %s" % id)
+		if ShopCatalog.kind_of(id) == ShopCatalog.Kind.UPGRADE:
+			var top := ShopCatalog.max_level(id)
+			var last := 0
+			for level in top:
+				var cost := ShopCatalog.price(id, level)
+				check(cost > last, "melhoria %s não fica mais cara no nível %d" % [id, level])
+				last = cost
+			check(ShopCatalog.price(id, top) == -1, "melhoria %s passa do nível máximo" % id)
+		elif ShopCatalog.kind_of(id) == ShopCatalog.Kind.ITEM:
+			check(ShopCatalog.price(id, 0, ShopCatalog.MAX_ITEM_STOCK) == -1, "item %s passa do estoque" % id)
+		else:
+			check(ShopCatalog.price(id, 0, 0, true) == -1, "adereço %s comprado duas vezes" % id)
+	check(is_equal_approx(ShopCatalog.magnet_duration(8.0, 2), 12.0), "ímã nível 2 deveria durar 12 s")
+	check(is_equal_approx(ShopCatalog.carrot_duration(5.0, 4), 9.0), "cenoura nível 4 deveria durar 9 s")
+
+
+func test_album_pages() -> void:
+	var total := 0
+	for rule in WordBank.ALBUM_RULES:
+		var words := WordBank.album_words(rule)
+		check(not words.is_empty(), "página do álbum vazia: %s" % rule)
+		total += words.size()
+		for word in words:
+			check(WordBank.album_rule_of(word) == rule, "palavra %s fora da página %s" % [word, rule])
+			check(word == word.to_upper() and not WordBank.BLANK in word, "palavra do álbum mal formada: %s" % word)
+	check(total == WordBank.WORDS.size(), "álbum tem %d palavras, banco tem %d" % [total, WordBank.WORDS.size()])

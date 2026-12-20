@@ -3,10 +3,20 @@ extends CanvasLayer
 ## e mensagens de início e fim.
 ## Só lê o GameState e o SaveManager pelos sinais.
 
-const MSG_MENU := "Paçoca Adventure\n\nToque na tela ou aperte Espaço para correr\n\nDeslize para os lados: troca de faixa e vira nas curvas\nPara cima: pula · Para baixo: desliza\n\nComplete a palavra: passe pelo portão com a letra certa!"
+const MSG_MENU := "Paçoca Adventure\n\nToque em Jogar ou aperte Espaço para correr\n\nDeslize para os lados: troca de faixa e vira nas curvas\nPara cima: pula · Para baixo: desliza\n\nComplete a palavra: passe pelo portão com a letra certa!"
 const MSG_PAUSED := "Pausado\n\nToque em II ou aperte Esc para continuar"
-const MSG_GAME_OVER := "%s\n%s\n\nPontos: %d · Recorde: %d\nDistância: %d m%s\n\nToque ou aperte Espaço para correr de novo"
+const MSG_GAME_OVER := "%s\n%s\n\nPontos: %d · Recorde: %d\nDistância: %d m%s\n\nToque em Jogar ou aperte Espaço para correr de novo"
 const SPEED_LINES_FADE := 0.35 ## segundos para os riscos do turbo aparecerem ou sumirem
+const MSG_BANK := "Biscoitos guardados: %d"
+const MSG_SHIELD := "Patinete: %d"
+const MSG_TOAST_WORD := "Nova palavra no álbum: %s"
+const MSG_TOAST_PAGE := "Página %s completa! +%d biscoitos"
+const MSG_TOAST_SHIELD := "O patinete salvou a Paçoca!"
+const MSG_TOAST_TURBO := "Largada turbo!"
+const TOAST_TIME := 2.2 ## segundos que o aviso fica na tela
+const MENU_BUTTONS_BOTTOM := 150.0 ## distância dos botões do menu até a base da tela
+const SHOP_SCENE := preload("res://scenes/Shop.tscn")
+const ALBUM_SCENE := preload("res://scenes/Album.tscn")
 const MSG_WORDS := "\nPalavras certas: %d · Recorde: %d"
 const MSG_WORDS_RECORD := "\nNovo recorde de palavras: %d!"
 const MSG_RECORDS := "Recorde: %d · Palavras: %d"
@@ -49,6 +59,13 @@ const END_REASONS := {
 var _missed_word := ""
 var _hide_tween: Tween
 var _lines_tween: Tween
+var _toast_tween: Tween
+var _menu_box: VBoxContainer
+var _bank_label: Label
+var _shield_label: Label
+var _toast: Label
+var _shop: Control
+var _album: Control
 
 
 func _ready() -> void:
@@ -73,14 +90,20 @@ func _ready() -> void:
 	_on_words_changed(GameState.words_right)
 	_on_distance_changed(int(GameState.distance))
 	_on_high_score_changed(SaveManager.high_score)
+	_build_menu()
+	SaveManager.bank_changed.connect(_on_bank_changed)
+	SaveManager.shop_changed.connect(_update_shield_label)
+	SaveManager.album_word_added.connect(_on_album_word_added)
+	GameState.shield_used.connect(_show_toast.bind(MSG_TOAST_SHIELD))
+	_on_bank_changed(SaveManager.bank)
 	_on_state_changed(GameState.state)
 
 
 func _process(_delta: float) -> void:
 	if _magnet_pill.visible:
-		_magnet_bar.value = GameState.magnet_time_left / GameState.MAGNET_DURATION
+		_magnet_bar.value = GameState.magnet_time_left / GameState.magnet_duration()
 	if _boost_pill.visible:
-		_boost_bar.value = GameState.boost_time_left / GameState.BOOST_DURATION
+		_boost_bar.value = GameState.boost_time_left / GameState.boost_duration()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -103,6 +126,8 @@ func _on_magnet_changed(active: bool) -> void:
 
 func _on_boost_changed(active: bool) -> void:
 	_boost_pill.visible = active
+	if active and is_zero_approx(GameState.run_time):
+		_show_toast(MSG_TOAST_TURBO)
 	if _lines_tween:
 		_lines_tween.kill()
 	var lines := _speed_lines.material as ShaderMaterial
@@ -162,6 +187,12 @@ func _on_words_changed(words: int) -> void:
 
 
 func _on_state_changed(state: GameState.State) -> void:
+	var in_menu := state == GameState.State.MENU or state == GameState.State.GAME_OVER
+	_menu_box.visible = in_menu
+	_update_shield_label()
+	if not in_menu:
+		_shop.hide()
+		_album.hide()
 	_pause_button.visible = state == GameState.State.RUNNING or state == GameState.State.PAUSED
 	# os riscos do turbo param na pausa e voltam junto com a corrida
 	_speed_lines.visible = state == GameState.State.RUNNING and GameState.is_boost_active()
@@ -192,3 +223,95 @@ func _on_run_ended(score: int, is_record: bool, reason: String) -> void:
 func _show_message(text: String) -> void:
 	_message_label.text = text
 	_message_panel.visible = true
+
+
+## Botões do menu e do fim da corrida (Loja, Jogar, Álbum), biscoitos guardados,
+## contador de patinetes, aviso rápido, e as telas da loja e do álbum.
+func _build_menu() -> void:
+	_menu_box = VBoxContainer.new()
+	_menu_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_menu_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_menu_box.offset_bottom = -MENU_BUTTONS_BOTTOM
+	_menu_box.add_theme_constant_override("separation", 14)
+	add_child(_menu_box)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	_menu_box.add_child(row)
+	var shop_button := UiStyle.button("Loja", 32, UiStyle.GREEN, UiStyle.GREEN_DARK)
+	var play_button := UiStyle.button("Jogar", 44)
+	var album_button := UiStyle.button("Álbum", 32, UiStyle.GREEN, UiStyle.GREEN_DARK)
+	for button in [shop_button, play_button, album_button]:
+		row.add_child(button)
+	play_button.pressed.connect(_on_play_pressed)
+	_bank_label = UiStyle.label("", 26, true)
+	_bank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bank_label.add_theme_color_override("font_outline_color", UiStyle.NAVY)
+	_bank_label.add_theme_constant_override("outline_size", 10)
+	_menu_box.add_child(_bank_label)
+
+	_shield_label = UiStyle.label("", 22, true)
+	_shield_label.add_theme_color_override("font_outline_color", UiStyle.NAVY)
+	_shield_label.add_theme_constant_override("outline_size", 8)
+	_shield_label.position = Vector2(24.0, 290.0)
+	add_child(_shield_label)
+
+	_toast = UiStyle.label("", 28, true, UiStyle.TEXT_SOFT)
+	_toast.add_theme_color_override("font_outline_color", UiStyle.NAVY)
+	_toast.add_theme_constant_override("outline_size", 10)
+	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.offset_top = 330.0
+	_toast.hide()
+	add_child(_toast)
+
+	_shop = SHOP_SCENE.instantiate()
+	add_child(_shop)
+	_album = ALBUM_SCENE.instantiate()
+	add_child(_album)
+	shop_button.pressed.connect(_open_overlay.bind(_shop))
+	album_button.pressed.connect(_open_overlay.bind(_album))
+
+
+func _open_overlay(overlay: Control) -> void:
+	AudioManager.play(&"tap")
+	overlay.open()
+
+
+func _on_play_pressed() -> void:
+	AudioManager.play(&"tap")
+	if GameState.state == GameState.State.GAME_OVER:
+		GameState.restart()
+	else:
+		GameState.start_run()
+
+
+func _on_bank_changed(bank: int) -> void:
+	_bank_label.text = MSG_BANK % bank
+
+
+func _update_shield_label() -> void:
+	var count := SaveManager.item_count(ShopCatalog.SHIELD_ITEM)
+	_shield_label.text = MSG_SHIELD % count
+	_shield_label.visible = count > 0 and GameState.state == GameState.State.RUNNING
+
+
+func _on_album_word_added(word: String, rule: String, page_complete: bool) -> void:
+	if page_complete:
+		_show_toast(MSG_TOAST_PAGE % [rule.to_upper(), SaveManager.ALBUM_PAGE_REWARD])
+	else:
+		_show_toast(MSG_TOAST_WORD % word)
+
+
+func _show_toast(text: String) -> void:
+	if _toast_tween:
+		_toast_tween.kill()
+	_toast.text = text
+	_toast.modulate.a = 1.0
+	_toast.show()
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(TOAST_TIME)
+	_toast_tween.tween_property(_toast, "modulate:a", 0.0, POP_TIME)
+	_toast_tween.tween_callback(_toast.hide)

@@ -114,6 +114,24 @@ const MAT_SIGN := preload("res://materials/toon_cart.tres")
 const SIGN_SIZE := Vector3(3.2, 1.5, 0.15)
 const SIGN_HEIGHT := 1.5 ## centro da placa de curva
 const EDGE_MARK_DEPTH := 0.4 ## faixa laranja na borda do buraco
+# Trecho especial: barquinho no canal (calçadão) ou tirolesa sobre o vale (floresta).
+const SPECIAL_LENGTH := 60.0
+const BOAT_RAMP := 8.0 ## rampa de barco na entrada e na saída do canal
+const BOAT_DROP := 1.4 ## a água do canal fica abaixo da rua
+const BOAT_WATER_BELOW := 0.2 ## água um pouco abaixo do convés (os pés da Paçoca)
+const CANAL_WALL := 0.2
+const ZIPLINE_PLATFORM := 6.0 ## plataforma de madeira antes e depois do vale
+const ZIPLINE_SAG := 3.2 ## quanto o cabo desce no meio
+const ZIPLINE_HANG := 1.75 ## cabo acima dos pés da Paçoca
+const ZIPLINE_CABLE := 0.025 ## meia espessura do cabo
+const ZIPLINE_BEAM := 4.6 ## trave das torres, acima da câmera
+const GORGE_RIVER_DEPTH := 4.2 ## o rio passa logo abaixo das patas no meio do vale
+const GORGE_WALL := 0.4
+const SPECIAL_ROW_SPACING := 9.0
+const SPECIAL_ROW_MARGIN := 6.0 ## nada logo depois de embarcar
+const MAT_CABLE := preload("res://materials/toon_cable.tres")
+const MAT_WOOD := preload("res://materials/toon_block.tres")
+const MAT_ROCK := preload("res://materials/toon_rock.tres")
 
 var kind: int = PatternGenerator.Segment.STRAIGHT
 ## Comprimento do caminho até o ponto de saída. Na curva, vai até o centro do quadrado.
@@ -164,11 +182,16 @@ func setup(new_kind: int, start_offset: float, generator: PatternGenerator, diff
 			length = CORNER_APPROACH + ROAD_WIDTH / 2.0
 		PatternGenerator.Segment.CURVE_LEFT, PatternGenerator.Segment.CURVE_RIGHT:
 			length = CURVE_RADIUS * CURVE_ANGLE
+		PatternGenerator.Segment.SPECIAL:
+			length = SPECIAL_LENGTH
 		_:
 			length = STRAIGHT_LENGTH
 	_build_geometry()
 	if challenge:
 		_build_gates()
+	elif is_special():
+		if not empty:
+			_build_special_items(generator, difficulty)
 	elif not empty and (kind == PatternGenerator.Segment.STRAIGHT or is_curve()):
 		_build_items(generator, difficulty)
 
@@ -180,6 +203,40 @@ func is_corner() -> bool:
 
 func is_forest() -> bool:
 	return biome == PatternGenerator.Biome.FOREST
+
+
+func is_special() -> bool:
+	return kind == PatternGenerator.Segment.SPECIAL
+
+
+## O que a Paçoca usa neste trecho especial: &"boat", &"zipline" ou &"".
+func ride() -> StringName:
+	if not is_special():
+		return &""
+	return &"zipline" if is_forest() else &"boat"
+
+
+## A Paçoca está no barquinho ou pendurada no cabo na distância s?
+func is_riding(s: float) -> bool:
+	match ride():
+		&"boat":
+			return s > BOAT_RAMP * 0.5 and s < length - BOAT_RAMP * 0.5
+		&"zipline":
+			return s > ZIPLINE_PLATFORM and s < length - ZIPLINE_PLATFORM
+	return false
+
+
+## Altura do caminho no trecho especial: desce até a água do canal ou
+## acompanha a barriga do cabo da tirolesa, sem degraus nas pontas.
+func special_height(s: float) -> float:
+	match ride():
+		&"boat":
+			return -BOAT_DROP * smoothstep(0.0, BOAT_RAMP, s) * (1.0 - smoothstep(length - BOAT_RAMP, length, s))
+		&"zipline":
+			var span := length - 2.0 * ZIPLINE_PLATFORM
+			var t := clampf((s - ZIPLINE_PLATFORM) / span, 0.0, 1.0)
+			return -ZIPLINE_SAG * (1.0 - cos(TAU * t)) / 2.0
+	return 0.0
 
 
 ## Curva suave: a Paçoca acompanha sozinha.
@@ -223,6 +280,8 @@ func path_center(s: float) -> Vector3:
 	var height := 0.0
 	if kind == PatternGenerator.Segment.RAMP_UP or kind == PatternGenerator.Segment.RAMP_DOWN:
 		height = rise * clampf(s / length, 0.0, 1.0)
+	elif is_special():
+		height = special_height(s)
 	return Vector3(0.0, height, -s)
 
 
@@ -270,6 +329,11 @@ func _build_geometry() -> void:
 			_build_corner()
 		PatternGenerator.Segment.CURVE_LEFT, PatternGenerator.Segment.CURVE_RIGHT:
 			_build_curve()
+		PatternGenerator.Segment.SPECIAL:
+			if is_forest():
+				_build_zipline()
+			else:
+				_build_canal()
 		PatternGenerator.Segment.GAP:
 			_build_sides(geometry_start, length, 0.0, 0.0)
 			_build_road(geometry_start, GAP_START, 0.0, 0.0)
@@ -330,6 +394,54 @@ func _build_corner() -> void:
 	_add_box(Vector3(1.0, 0.35, 0.1), Vector3(-turn * 0.35, SIGN_HEIGHT, sign_z + 0.12), MAT_STRIPE)
 	# Poste no canto de dentro da curva.
 	_add_lamp(CORNER_APPROACH - 0.6, float(turn))
+
+
+## Canal do barquinho: a rua desce por uma rampa até a água, a Paçoca
+## navega entre as muretas e sobe pela rampa do outro lado.
+func _build_canal() -> void:
+	_build_sides(0.0, length, 0.0, 0.0)
+	_add_sweep(0.0, BOAT_RAMP, -ROAD_WIDTH / 2.0, ROAD_WIDTH / 2.0, -ROAD_THICKNESS, 0.0, _mat_road, false)
+	_add_sweep(length - BOAT_RAMP, length, -ROAD_WIDTH / 2.0, ROAD_WIDTH / 2.0, -ROAD_THICKNESS, 0.0, _mat_road, false)
+	var water_top := -BOAT_DROP - BOAT_WATER_BELOW
+	var depth := 1.0
+	_add_box(Vector3(ROAD_WIDTH, depth, length - BOAT_RAMP), Vector3(0.0, water_top - depth / 2.0, -length / 2.0), MAT_WATER)
+	# muretas de pedra dos dois lados do canal, da água até a calçada
+	var wall_height := BOAT_DROP + BOAT_WATER_BELOW + depth
+	for side in [-1.0, 1.0]:
+		_add_box(Vector3(CANAL_WALL, wall_height, length), Vector3(side * (ROAD_WIDTH - CANAL_WALL) / 2.0, -wall_height / 2.0, -length / 2.0), MAT_CURB_PLAIN)
+
+
+## Tirolesa: plataforma de madeira, vale com um rio lá embaixo, três cabos
+## (um por faixa) entre duas torres e a plataforma de chegada.
+func _build_zipline() -> void:
+	var far := length - ZIPLINE_PLATFORM
+	_build_sides(0.0, ZIPLINE_PLATFORM, 0.0, 0.0)
+	_build_sides(far, length, 0.0, 0.0)
+	for range_ in [[0.0, ZIPLINE_PLATFORM], [far, length]]:
+		var pivot := _make_pivot(range_[0], range_[1], 0.0, 0.0)
+		_add_box(Vector3(ROAD_WIDTH, ROAD_THICKNESS, range_[1] - range_[0]), Vector3(0.0, -ROAD_THICKNESS / 2.0, 0.0), MAT_WOOD, pivot)
+	# barrancos do vale (o chão da mata dos dois lados) e o rio no fundo
+	var middle := _make_pivot(ZIPLINE_PLATFORM, far, 0.0, 0.0)
+	for side in [-1.0, 1.0]:
+		_add_ground(side, far - ZIPLINE_PLATFORM, middle)
+		_scatter_side(side, ZIPLINE_PLATFORM, far)
+	var gorge := ROAD_WIDTH + 2.0 * CURB_WIDTH
+	_add_box(Vector3(gorge, 0.2, far - ZIPLINE_PLATFORM), Vector3(0.0, -GORGE_RIVER_DEPTH, -length / 2.0), MAT_WATER)
+	# paredes de pedra do vale, na frente da terra da mata
+	for side in [-1.0, 1.0]:
+		_add_box(Vector3(GORGE_WALL, GORGE_RIVER_DEPTH, far - ZIPLINE_PLATFORM), Vector3(side * (gorge - GORGE_WALL) / 2.0, -GORGE_RIVER_DEPTH / 2.0, -length / 2.0), MAT_ROCK)
+	# cabos: seguem a barriga do caminho, ZIPLINE_HANG acima dos pés
+	for lane in PatternGenerator.LANES:
+		var x := PatternGenerator.lane_x(lane)
+		_add_sweep(ZIPLINE_PLATFORM, far, x - ZIPLINE_CABLE, x + ZIPLINE_CABLE, ZIPLINE_HANG - ZIPLINE_CABLE, ZIPLINE_HANG + ZIPLINE_CABLE, MAT_CABLE, false)
+	# torres de madeira nas duas pontas: trave alta e um tirante até cada cabo
+	for s in [ZIPLINE_PLATFORM, far]:
+		for side in [-1.0, 1.0]:
+			_add_box(Vector3(0.35, ZIPLINE_BEAM, 0.35), Vector3(side * (ROAD_WIDTH / 2.0 + 0.3), ZIPLINE_BEAM / 2.0, -s), MAT_WOOD)
+		_add_box(Vector3(ROAD_WIDTH + 1.0, 0.35, 0.35), Vector3(0.0, ZIPLINE_BEAM, -s), MAT_WOOD)
+		for lane in PatternGenerator.LANES:
+			var drop := ZIPLINE_BEAM - ZIPLINE_HANG
+			_add_box(Vector3(0.04, drop, 0.04), Vector3(PatternGenerator.lane_x(lane), ZIPLINE_HANG + drop / 2.0, -s), MAT_CABLE)
 
 
 ## Curva suave: pedaços curtos, cada um girado e inclinado como o caminho.
@@ -688,6 +800,23 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 			_spawn_coin_line(coin_lane, s)
 
 
+## Fileiras do trecho especial: caixotes boiando no canal ou colmeias
+## penduradas sobre o vale, sempre com faixa livre e biscoitos nela.
+func _build_special_items(generator: PatternGenerator, difficulty: float) -> void:
+	var start := (BOAT_RAMP if ride() == &"boat" else ZIPLINE_PLATFORM) + SPECIAL_ROW_MARGIN
+	var stop := length - start
+	var s := start
+	while s <= stop:
+		var row := generator.make_special_row(difficulty)
+		for lane in PatternGenerator.LANES:
+			if row[lane] != PatternGenerator.Obstacle.NONE:
+				_spawn_obstacle(row[lane], lane, s)
+		var coin_lane := generator.free_lane(row)
+		if coin_lane >= 0:
+			_spawn_coin_line(coin_lane, s + SPECIAL_ROW_SPACING / 2.0)
+		s += SPECIAL_ROW_SPACING
+
+
 ## Três portões lado a lado, um por faixa, cada um com uma opção.
 func _build_gates() -> void:
 	var row := Node3D.new()
@@ -704,7 +833,7 @@ func _spawn_obstacle(obstacle_kind: int, lane: int, s: float) -> void:
 	var obstacle := OBSTACLE_SCENE.instantiate()
 	_items.add_child(obstacle)
 	obstacle.transform = _item_transform(s, lane)
-	obstacle.setup(obstacle_kind, lane, biome)
+	obstacle.setup(obstacle_kind, lane, biome, ride())
 
 
 func _spawn_coin_line(lane: int, center_s: float) -> void:

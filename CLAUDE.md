@@ -19,9 +19,9 @@ Direção de arte aprovada: https://claude.ai/artifact/4L6FhTg8cA9h9nNYxTNEob
 
 ## Estrutura
 ```
-autoload/        GameState, SaveManager, AudioManager
-scenes/          Game.tscn, Player, TrackSegment (reta/rampa/curva fechada/curva suave/buraco), Obstacle, Gate (portão do desafio de ortografia), Coin, Magnet, Carrot (turbo), Hud
-scripts/         um .gd por cena
+autoload/        GameState, SaveManager (recordes, biscoitos guardados, compras, álbum, opções), AudioManager (sons e dica falada)
+scenes/          Game.tscn, Player, TrackSegment (reta/rampa/curva fechada/curva suave/buraco), Obstacle, Gate (portão do desafio de ortografia), Coin, Magnet, Carrot (turbo), Hud, Shop (loja), Album (álbum de palavras)
+scripts/         um .gd por cena, mais classes sem nó: PatternGenerator, WordBank, ShopCatalog (preços e efeitos da loja), AccessoryKit (adereços, barquinho e roldana montados por código), UiStyle (peças de interface)
 shaders/         toon.gdshader (cartoon pintado: rampa suave, sombra lilás, padrões procedurais; corpo em toon.gdshaderinc), toon_far.gdshader (o mesmo toon para a serra do fundo, com névoa própria mais leve), waterfall.gdshader (água da cachoeira), speed_lines.gdshader (riscos de velocidade do turbo)
 materials/       materiais .tres que usam os shaders
 assets/          models (.glb), audio, textures, fonts
@@ -41,6 +41,9 @@ Siga a direção de arte aprovada (link acima). Em resumo:
 - Montanhas do fundo (`Hills` e `Mountains`) são grades de altura (`_ridge`): picos em sino com contorno irregular, cor por altura e inclinação (mata embaixo, verde-claro em cima, rocha nas encostas íngremes) e tufos de árvores nas partes baixas. Usam `materials/toon_far.tres`, sem a neblina do ambiente.
 - Cenários (`PatternGenerator.Biome`): calçadão do rio na largada e, a partir de `FOREST_DISTANCE` (800 m), estrada de terra na mata até a cachoeira do Piraí (pórtico de madeira na entrada, árvores da mata atlântica, araucárias, samambaias, paredão de pedra no fundo das curvas fechadas, serra com a cachoeira ao fundo). Cada segmento nasce com o seu cenário; o `Backdrop` troca o fundo pelo sinal `biome_changed` do `GameState`.
 - Código dos obstáculos: caixote de madeira (pedra grande, na floresta) = desviar, cavalete listrado vermelho e branco ou buraco de contorno orgânico numa faixa (com montinho de terra e cone laranja atrás, para ser visto de longe) = pular, faixa azul = deslizar. Moedas douradas com pata. Cenoura laranja = turbo: por `GameState.BOOST_DURATION` a Paçoca corre mais rápido (`GameState.move_speed()`), atravessa qualquer obstáculo (que voa longe) e passa sozinha por curvas e portões; riscos brancos correm do centro para as bordas da tela (`SpeedLines` no Hud).
+- Loja (`ShopCatalog`): os biscoitos de cada corrida vão para `SaveManager.bank`. Melhorias por nível (ímã e cenoura mais longos, biscoito valioso), itens que gastam um por uso (patinete aguenta uma batida; largada turbo) e adereços presos no osso `head` da Paçoca (`AccessoryKit`). Preços e efeitos só no `ShopCatalog`; o `GameState` lê os níveis (`magnet_duration()`, `boost_duration()`, `coin_score()`).
+- Álbum: cada palavra acertada entra na página da sua grafia (`WordBank.ALBUM_RULES`); página completa dá `SaveManager.ALBUM_PAGE_REWARD` biscoitos. A dica falada (`AudioManager.speak`, voz do sistema via `DisplayServer.tts_*`) lê a palavra quando o desafio aparece; liga e desliga no álbum.
+- Trechos especiais (`Segment.SPECIAL`, depois de 250 m, no máximo um a cada 12 trechos): no calçadão, barquinho num canal (caixotes boiando); na floresta, tirolesa sobre um vale com rio (colmeias penduradas). Lá só dá para trocar de faixa; a altura vem de `TrackSegment.special_height()`.
 - Desafio de ortografia: palavra com lacuna no alto da tela e três portões de placa clara (rosa, creme, azul) com moldura de madeira, um por faixa; o certo voa para cima e libera, o errado segura a Paçoca. As palavras ficam no `WordBank` (`scripts/word_bank.gd`): toda opção errada precisa formar uma palavra que não existe (nada de caça/casa, preso/preço).
 - Interface: pílulas azul-marinho `#1E3A66` a 75%, botões laranja `#FF9F1C`, fontes Baloo 2 (títulos e números) e Nunito (textos).
 - A Paçoca é gerada por `tools/blender/build_pacoca.py` (Blender 5.0): malha, textura pintada, esqueleto e animações `idle`, `run`, `jump`, `slide`, `crash` (com piscadas, língua e ponta da bandana balançando, e cara de susto na batida). Para mudar o modelo, edite o script e rode de novo; não edite o `.glb` à mão.

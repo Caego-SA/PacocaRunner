@@ -1,5 +1,5 @@
 extends Area3D
-## Cenoura: power-up de supervelocidade por GameState.BOOST_DURATION segundos.
+## Cenoura: power-up de supervelocidade por GameState.boost_duration() segundos.
 ## Enquanto dura, a Paçoca corre mais rápido e passa por cima de qualquer
 ## obstáculo. Quem detecta é a hitbox da Paçoca, que chama collect().
 ## A cenoura é montada por código: um cone laranja com riscos e três folhas.

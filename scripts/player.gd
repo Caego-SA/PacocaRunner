@@ -36,6 +36,13 @@ const PIT_FALL_DEPTH := -1.4 ## metros que a Paçoca afunda ao cair num buraco
 const PIT_FALL_TIME := 0.35
 const JUMP_PITCH_VARIATION := 0.05 ## variação do tom do som de pulo
 const LANE_PITCH_VARIATION := 0.08
+const HEAD_BONE := "head"
+## Altura da roldana acima dos pés, na tirolesa (o cabo fica aí).
+const ZIPLINE_GRIP := TrackSegment.ZIPLINE_HANG
+## Na tirolesa a Paçoca fica no meio do pulo (patas encolhidas), parada.
+const ZIPLINE_POSE := 0.35
+## Na tirolesa a câmera sobe um pouco, para o cabo não passar rente a ela.
+const ZIPLINE_CAMERA_LIFT := 1.4
 
 var segment: TrackSegment
 var distance_on_segment := 0.0
@@ -57,6 +64,12 @@ var _slide_after_landing := false
 @onready var _hitbox: Area3D = $Hitbox
 @onready var _hitbox_shape: CollisionShape3D = $Hitbox/Shape
 @onready var _magnet_field: Area3D = $MagnetField
+## Onde o adereço da loja fica preso: acompanha o osso da cabeça.
+var _accessory_mount: Node3D
+## Barquinho e roldana dos trechos especiais (aparecem só enquanto ela usa).
+var _boat: Node3D
+var _pulley: Node3D
+var _riding: StringName = &""
 
 
 func _ready() -> void:
@@ -67,6 +80,14 @@ func _ready() -> void:
 	GameState.speed_changed.connect(_on_speed_changed)
 	_set_slide_hitbox(false)
 	_play(ANIM_IDLE)
+	_build_accessory_mount()
+	SaveManager.accessory_changed.connect(_wear)
+	_wear(SaveManager.accessory)
+	_boat = AccessoryKit.build_boat()
+	_pulley = AccessoryKit.build_pulley(ZIPLINE_GRIP)
+	for prop in [_boat, _pulley]:
+		prop.hide()
+		add_child(prop)
 
 
 ## Coloca a Paçoca num segmento, alguns metros depois do começo.
@@ -88,6 +109,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_steer(-1)
 	elif event.is_action_pressed("move_right"):
 		_steer(1)
+	elif _riding != &"":
+		return # no barquinho e na tirolesa só dá para trocar de faixa
 	elif event.is_action_pressed("jump"):
 		_jump()
 	elif event.is_action_pressed("slide"):
@@ -108,6 +131,7 @@ func _physics_process(delta: float) -> void:
 	_update_vertical(delta)
 	if mode == Mode.DEAD:
 		return
+	_update_ride()
 	var target_yaw := segment.global_rotation.y + segment.path_yaw(distance_on_segment)
 	_yaw = lerp_angle(_yaw, target_yaw, minf(1.0, YAW_SMOOTH * delta))
 	_roll = lerpf(_roll, segment.path_roll(distance_on_segment), minf(1.0, ROLL_SMOOTH * delta))
@@ -229,6 +253,7 @@ func _land(ground: float) -> void:
 	_world_y = ground
 	_vertical_speed = 0.0
 	mode = Mode.RUNNING
+	_riding = &"" # caiu no barquinho ou no cabo: _update_ride põe a pose de novo
 	if _slide_after_landing:
 		_slide_after_landing = false
 		_start_slide()
@@ -266,14 +291,20 @@ func _on_area_entered(area: Area3D) -> void:
 		var obstacle_x := PatternGenerator.lane_x(area.lane)
 		if absf(lateral - obstacle_x) > SIDE_HIT_MARGIN and lane != _previous_lane:
 			_stumble()
+		elif GameState.try_shield():
+			# o patinete quebra no lugar da Paçoca
+			_boost_through(area)
 		elif area.kind == PatternGenerator.Obstacle.PIT:
 			_fall_into_pit()
 		else:
 			_die("crash")
 	elif area.is_in_group("gates"):
-		# só o portão da faixa da Paçoca conta; o errado a segura
+		# só o portão da faixa da Paçoca conta; o errado a segura (ou o patinete)
 		if not area.resolve(lane):
-			_die("wrong")
+			if GameState.try_shield():
+				area.break_open(lane)
+			else:
+				_die("wrong")
 	elif area.is_in_group("coins") and area.has_method("collect"):
 		area.collect()
 	elif area.is_in_group("magnets") and area.has_method("collect"):
@@ -345,3 +376,57 @@ func _on_state_changed(state: GameState.State) -> void:
 func _on_speed_changed(_speed: float) -> void:
 	if _animation.current_animation == ANIM_RUN:
 		_animation.speed_scale = _run_anim_speed()
+
+
+## Prende um nó ao osso da cabeça, com o espaço do modelo em repouso, para os
+## adereços do AccessoryKit acompanharem a cabeça nas animações.
+func _build_accessory_mount() -> void:
+	var skeletons := _visual.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		return
+	var skeleton := skeletons[0] as Skeleton3D
+	var bone := skeleton.find_bone(HEAD_BONE)
+	if bone < 0:
+		return
+	var attachment := BoneAttachment3D.new()
+	attachment.bone_name = HEAD_BONE
+	skeleton.add_child(attachment)
+	_accessory_mount = Node3D.new()
+	_accessory_mount.transform = skeleton.get_bone_global_rest(bone).affine_inverse()
+	attachment.add_child(_accessory_mount)
+
+
+func _wear(id: StringName) -> void:
+	if _accessory_mount == null:
+		return
+	for child in _accessory_mount.get_children():
+		child.queue_free()
+	if id != &"":
+		_accessory_mount.add_child(AccessoryKit.build(id))
+
+
+## Quanto a câmera sobe acima do normal (só na tirolesa).
+func camera_lift() -> float:
+	return ZIPLINE_CAMERA_LIFT if _riding == &"zipline" else 0.0
+
+
+## Liga o barquinho ou a roldana enquanto a Paçoca está no trecho especial.
+func _update_ride() -> void:
+	var ride := segment.ride() if segment.is_riding(distance_on_segment) else &""
+	if ride == _riding:
+		return
+	_riding = ride
+	_boat.visible = ride == &"boat"
+	_pulley.visible = ride == &"zipline"
+	if mode == Mode.SLIDING:
+		_end_slide()
+	match ride:
+		&"zipline":
+			_play(ANIM_JUMP)
+			_animation.seek(_animation.current_animation_length * ZIPLINE_POSE, true)
+			_animation.speed_scale = 0.0
+		&"boat":
+			_play(ANIM_IDLE)
+		_:
+			if mode == Mode.RUNNING:
+				_play(ANIM_RUN)

@@ -75,6 +75,13 @@ func resolve(player_lane: int, force_open: bool = false) -> bool:
 	return passed
 
 
+## Depois de errar, o patinete arromba o portão da faixa da Paçoca.
+func break_open(player_lane: int) -> void:
+	for sibling in get_parent().get_children():
+		if sibling.has_method("break_open") and sibling.lane == player_lane:
+			sibling._open(WRONG_COLOR)
+
+
 func _build() -> void:
 	var panel_color: Color = LANE_COLORS[lane % LANE_COLORS.size()]
 	_panel_material = MAT_PANEL.duplicate()
