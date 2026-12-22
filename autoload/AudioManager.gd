@@ -173,6 +173,9 @@ func _on_state_changed(state: GameState.State) -> void:
 		play_music(MUSIC_RUN)
 		_music.stream_paused = SaveManager.effective_volume(SaveManager.Channel.MUSIC) <= 0.0
 	_fade_music(state != GameState.State.RUNNING)
+	if state == GameState.State.RUNNING:
+		# recomeçar ou voltar atrás troca de cenário sem o sinal biome_changed
+		_on_biome_changed(GameState.biome)
 
 
 func _on_coins_changed(coins: int) -> void:
@@ -230,7 +233,10 @@ func _on_challenge_answered(_challenge: WordBank.Challenge, correct: bool) -> vo
 
 
 func _on_boost_changed(active: bool) -> void:
-	play(&"boost" if active else &"magnet_end")
+	if active:
+		play(&"boost")
+	elif GameState.state == GameState.State.RUNNING:
+		play(&"magnet_end")
 
 
 func _on_spin_power_changed(active: bool) -> void:

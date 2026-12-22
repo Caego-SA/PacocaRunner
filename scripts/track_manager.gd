@@ -29,6 +29,7 @@ func _ready() -> void:
 	# depois de perder uma vida, a pista nova começa no ponto de volta
 	_track_length = GameState.track_start
 	_last_biome = PatternGenerator.biome_at(_track_length)
+	GameState.state_changed.connect(_on_state_changed)
 	for i in SAFE_SEGMENTS:
 		_append(PatternGenerator.Segment.STRAIGHT, true)
 	_current = _segments[0]
@@ -44,9 +45,18 @@ func on_player_segment_entered(segment: TrackSegment) -> void:
 	_current = segment
 	_trim_behind()
 	_fill_ahead()
+	if segment.next:
+		segment.next.start_carts()
 	_announce_challenges()
 	if segment.biome != GameState.biome:
 		GameState.enter_biome(segment.biome)
+
+
+## A corrida começou ou voltou depois de perder uma vida: mostra a palavra dos
+## portões que já estão perto.
+func _on_state_changed(state: GameState.State) -> void:
+	if state == GameState.State.RUNNING:
+		_announce_challenges()
 
 
 func _fill_ahead() -> void:
@@ -115,8 +125,11 @@ func _trim_behind() -> void:
 
 
 ## Mostra a palavra quando os portões estão a menos de CHALLENGE_ANNOUNCE_TIME
-## segundos da Paçoca (contando do começo do segmento atual).
+## segundos da Paçoca (contando do começo do segmento atual). Uma de cada vez:
+## a próxima espera a Paçoca passar pelos portões da anterior.
 func _announce_challenges() -> void:
+	if GameState.state != GameState.State.RUNNING or GameState.challenge != null:
+		return
 	var index := _segments.find(_current)
 	while not _pending_challenges.is_empty():
 		var target: TrackSegment = _pending_challenges[0]
@@ -131,3 +144,4 @@ func _announce_challenges() -> void:
 			return
 		_pending_challenges.pop_front()
 		GameState.show_challenge(target.challenge)
+		return

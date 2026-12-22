@@ -29,6 +29,7 @@ const STRIPE_LENGTH := 4.0
 const STRIPE_WIDTH := 0.12
 const FIRST_ROW_MARGIN := 8.0 ## nada de obstáculo logo no começo do segmento
 const LAST_ROW_MARGIN := 3.0
+const ROW_SPACING := 8.0 ## distância entre as duas fileiras de um trecho, para dar tempo de reagir
 const COINS_PER_LINE := 5
 const COIN_SPACING := 1.6
 const COIN_LINE_CHANCE := 0.6
@@ -903,7 +904,7 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 			_spawn_coin_line(lane, (first + last) / 2.0)
 		return
 	for i in row_count:
-		var s := lerpf(first, last, float(i + 1) / float(row_count + 1))
+		var s := (first + last) / 2.0 if row_count == 1 else first + i * minf(ROW_SPACING, last - first)
 		var row := generator.make_row(difficulty, not is_curve())
 		for lane in PatternGenerator.LANES:
 			if row[lane] != PatternGenerator.Obstacle.NONE:
@@ -923,6 +924,13 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 			place_apple = false
 		elif coin_lane >= 0 and generator.rng.randf() < COIN_LINE_CHANCE:
 			_spawn_coin_line(coin_lane, s)
+
+
+## A Paçoca está chegando: os carrinhos deste trecho começam a andar.
+func start_carts() -> void:
+	for item in _items.get_children():
+		if item.is_in_group("obstacles"):
+			item.start_cart()
 
 
 ## Fileiras do trecho especial: caixotes boiando no canal ou colmeias

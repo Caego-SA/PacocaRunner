@@ -70,8 +70,8 @@ func _ready() -> void:
 
 
 func open() -> void:
-	_refresh()
 	show()
+	_refresh()
 	GameState.set_menu_overlay(true)
 
 
@@ -99,7 +99,8 @@ func _on_tab(kind: int) -> void:
 
 
 func _refresh() -> void:
-	if not is_inside_tree():
+	# fechada não precisa remontar: gastar um item na corrida não pode engasgar o jogo
+	if not visible:
 		return
 	_bank_label.text = "%d" % SaveManager.bank
 	for child in _tabs.get_children():
