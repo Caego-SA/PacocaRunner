@@ -29,6 +29,7 @@ const ANIM_RUN := &"run"
 const ANIM_JUMP := &"jump"
 const ANIM_SLIDE := &"slide"
 const ANIM_CRASH := &"crash"
+const ANIM_DAZED := &"dazed" ## sentada e tonta, em ciclo, depois da batida
 const TURN_EARLY := 8.0 ## metros antes do centro da curva em que já dá para virar
 const WALL_MARGIN := 0.6 ## distância da casa do fundo em que conta a batida
 const YAW_SMOOTH := 12.0 ## suavização do giro na curva
@@ -36,8 +37,18 @@ const ROLL_SMOOTH := 8.0 ## suavização da inclinação lateral
 const FALL_DEATH_DEPTH := 2.0 ## metros abaixo da rua para contar a queda
 const EDGE_TOLERANCE := 0.4 ## degrau máximo ao pousar na borda do canal
 const SIDE_HIT_MARGIN := 0.5 ## distância lateral que separa raspão de batida de frente
+## Batida: um pulinho para trás e cai sentada e tonta, sempre de costas para a câmera.
+const KNOCK_TIME := 0.33 ## o mesmo tempo que a animação leva para encostar no chão
+const KNOCK_BACK := 0.75 ## metros para trás, para não ficar dentro do obstáculo
+const KNOCK_HOP := 0.45 ## altura do pulinho
+const WATER_TOP := 0.1 - TrackSegment.WATER_DEPTH ## topo da água do canal, a partir da rua
+const WATER_SINK := 0.15 ## no canal, senta com a água na barriga
+const BACKDROP := preload("res://scripts/backdrop.gd")
+## Buraco: ela mergulha até o fundo e aparece de novo com a cabeça para fora.
 const PIT_FALL_DEPTH := -1.4 ## metros que a Paçoca afunda ao cair num buraco
 const PIT_FALL_TIME := 0.35
+const PIT_PEEK_DEPTH := -0.42
+const PIT_PEEK_TIME := 0.3
 const JUMP_PITCH_VARIATION := 0.05 ## variação do tom do som de pulo
 const LANE_PITCH_VARIATION := 0.08
 const HEAD_BONE := "head"
@@ -74,6 +85,7 @@ var _slide_timer := 0.0
 var _slide_after_landing := false
 var _rolling := false
 var _lean := 0.0
+var _crash_tween: Tween
 ## Atravessando o canal com a cenoura: vai até o outro lado mesmo se ela acabar.
 var _gliding := false
 ## Estava em cima do canal no último passo (para saber se bateu na borda dele).
@@ -104,6 +116,7 @@ func _ready() -> void:
 	GameState.state_changed.connect(_on_state_changed)
 	GameState.speed_changed.connect(_on_speed_changed)
 	_set_slide_hitbox(false)
+	_animation.get_animation(ANIM_DAZED).loop_mode = Animation.LOOP_LINEAR
 	_play(ANIM_IDLE)
 	_build_accessory_mount()
 	SaveManager.accessory_changed.connect(_wear)
@@ -426,7 +439,7 @@ func _on_area_entered(area: Area3D) -> void:
 			# o escudo quebra no lugar da Paçoca
 			_boost_through(area)
 		elif area.kind == PatternGenerator.Obstacle.PIT:
-			_fall_into_pit()
+			_fall_into_pit(area.global_position)
 		else:
 			_die("crash")
 	elif area.is_in_group("gates"):
@@ -513,28 +526,73 @@ func _end_roll() -> void:
 
 
 func _reset_visual() -> void:
+	if _crash_tween:
+		_crash_tween.kill()
+		_crash_tween = null
 	_visual.transform = Transform3D.IDENTITY
 
 
 func _die(reason: String) -> void:
-	_rolling = false
-	_reset_visual()
-	mode = Mode.DEAD
-	_play(ANIM_CRASH)
-	_visual.rotation.z = PI / 2.0 # tomba de lado
-	_visual.position.y = 0.3
+	_start_crash()
+	var landing := _crash_landing(reason)
+	# na tirolesa ela continua pendurada, sem o pulinho
+	var hop := 0.0 if _riding == &"zipline" else KNOCK_HOP
+	# o nó já vai para a altura do chão, para a câmera descer junto; o corpo
+	# começa de onde estava e cai até lá
+	var start := Vector3.UP * -landing.y
+	_world_y += landing.y
+	landing.y = 0.0
+	_apply_transform()
+	_visual.position = start
+	_crash_tween = create_tween()
+	_crash_tween.tween_method(_knock.bind(start, landing, hop), 0.0, 1.0, KNOCK_TIME)
 	GameState.end_run(reason)
 
 
-## Pisou no buraco: some para dentro dele antes de acabar a corrida.
-func _fall_into_pit() -> void:
+## Pisou no buraco: some para dentro dele e depois põe a cabeça para fora.
+func _fall_into_pit(pit_position: Vector3) -> void:
+	_start_crash()
+	var pit := to_local(pit_position)
+	var bottom := Vector3(pit.x, pit.y + PIT_FALL_DEPTH, pit.z)
+	var peek := Vector3(pit.x, pit.y + PIT_PEEK_DEPTH, pit.z)
+	_crash_tween = create_tween()
+	_crash_tween.tween_property(_visual, "position:y", bottom.y, PIT_FALL_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	_crash_tween.parallel().tween_property(_visual, "position:x", bottom.x, PIT_FALL_TIME)
+	_crash_tween.parallel().tween_property(_visual, "position:z", bottom.z, PIT_FALL_TIME)
+	_crash_tween.tween_property(_visual, "position", peek, PIT_PEEK_TIME).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	GameState.end_run("pit")
+
+
+## Para tudo e começa a animação da batida, que emenda na de tonta.
+func _start_crash() -> void:
 	_rolling = false
 	_reset_visual()
 	mode = Mode.DEAD
 	_play(ANIM_CRASH)
-	var tween := create_tween()
-	tween.tween_property(_visual, "position:y", PIT_FALL_DEPTH, PIT_FALL_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	GameState.end_run("pit")
+	_animation.queue(ANIM_DAZED)
+
+
+## Onde ela cai sentada, no espaço da Paçoca: um pouco para trás e no chão,
+## mesmo se bateu no meio de um pulo.
+func _crash_landing(reason: String) -> Vector3:
+	if _riding != &"":
+		return Vector3.ZERO # fica no barquinho ou pendurada na tirolesa
+	var back := maxf(0.0, distance_on_segment - KNOCK_BACK)
+	if _space:
+		if reason == "space" or _space.path.is_missing(back, lateral):
+			return Vector3.ZERO # caiu para fora da pista: não tem piso embaixo
+		return to_local(_space.global_transform * _space.path.frame(back, lateral).origin)
+	var point := segment.path_point(back, lateral)
+	point.y = segment.ground_world_y(back, lateral)
+	if is_nan(point.y) or reason == "fall":
+		# nos trechos baixos, a água do fundo do cenário cobre a do canal
+		point.y = maxf(segment.global_position.y + WATER_TOP, BACKDROP.RIVER_LEVEL) - WATER_SINK
+	return to_local(point)
+
+
+## Um instante do pulinho da batida (t de 0 a 1).
+func _knock(t: float, start: Vector3, landing: Vector3, hop: float) -> void:
+	_visual.position = start.lerp(landing, t) + Vector3.UP * hop * 4.0 * t * (1.0 - t)
 
 
 func _play(animation: StringName) -> void:
