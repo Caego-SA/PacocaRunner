@@ -93,7 +93,16 @@ var _autostart := false
 var menu_overlay := false
 
 
-func _process(delta: float) -> void:
+## Saiu do jogo no meio da corrida (ligação, outra aba, outra janela): pausa.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if state == State.RUNNING:
+			toggle_pause()
+
+
+## No passo da física, como a Paçoca: a distância contada aqui e a que ela anda
+## na pista ficam iguais mesmo quando o aparelho engasga.
+func _physics_process(delta: float) -> void:
 	if state != State.RUNNING:
 		return
 	distance += move_speed() * delta
@@ -172,7 +181,11 @@ func consume_autostart() -> bool:
 	return value
 
 
+## Biscoito que ainda voava para a Paçoca (ímã) no fim da corrida não conta:
+## o total já foi para o banco.
 func add_coin() -> void:
+	if state != State.RUNNING:
+		return
 	coins += 1
 	coins_changed.emit(coins)
 	_update_score()
@@ -291,7 +304,7 @@ func answer_challenge(answered: WordBank.Challenge, correct: bool) -> void:
 		_update_score()
 		words_changed.emit(words_right)
 	challenge_answered.emit(answered, correct)
-	if answered == challenge and correct:
+	if answered == challenge:
 		challenge = null
 
 
@@ -313,10 +326,10 @@ func end_run(reason: String = "crash") -> void:
 		_lose_life(reason)
 		return
 	lives_changed.emit(lives.left)
+	_set_state(State.GAME_OVER)
 	_stop_magnet()
 	_stop_boost()
 	_stop_spin()
-	_set_state(State.GAME_OVER)
 	SaveManager.add_coins(coins)
 	words_record = SaveManager.submit_words(words_right)
 	var is_record := SaveManager.submit_score(score)
@@ -324,11 +337,11 @@ func end_run(reason: String = "crash") -> void:
 
 
 func _lose_life(reason: String) -> void:
+	challenge = null
+	_set_state(State.RESPAWNING)
 	_stop_magnet()
 	_stop_boost()
 	_stop_spin()
-	challenge = null
-	_set_state(State.RESPAWNING)
 	lives_changed.emit(lives.left)
 	life_lost.emit(reason, lives.left)
 	await get_tree().create_timer(RESPAWN_DELAY).timeout

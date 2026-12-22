@@ -157,9 +157,9 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 visible = false
 offset_left = 24.0
-offset_top = 172.0
+offset_top = 496.0
 offset_right = 204.0
-offset_bottom = 220.0
+offset_bottom = 544.0
 theme_override_styles/panel = SubResource("Style_pill")
 
 [node name="Row" type="HBoxContainer" parent="MagnetPill"]
@@ -189,9 +189,9 @@ show_percentage = false
 unique_name_in_owner = true
 visible = false
 offset_left = 24.0
-offset_top = 230.0
+offset_top = 554.0
 offset_right = 204.0
-offset_bottom = 278.0
+offset_bottom = 602.0
 theme_override_styles/panel = SubResource("Style_pill")
 
 [node name="Row" type="HBoxContainer" parent="BoostPill"]
@@ -221,9 +221,9 @@ show_percentage = false
 unique_name_in_owner = true
 visible = false
 offset_left = 24.0
-offset_top = 288.0
+offset_top = 612.0
 offset_right = 204.0
-offset_bottom = 336.0
+offset_bottom = 660.0
 theme_override_styles/panel = SubResource("Style_pill")
 
 [node name="Row" type="HBoxContainer" parent="SpinPill"]
@@ -346,9 +346,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -270.0
-offset_top = 186.0
+offset_top = 242.0
 offset_right = 270.0
-offset_bottom = 316.0
+offset_bottom = 372.0
 grow_horizontal = 2
 theme_override_styles/panel = SubResource("Style_message")
 

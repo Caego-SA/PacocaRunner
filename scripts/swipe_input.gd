@@ -14,6 +14,16 @@ var _finger := -1 ## índice do dedo que começou o gesto
 var _start_time := 0.0
 
 
+func _ready() -> void:
+	GameState.state_changed.connect(_on_state_changed)
+
+
+## Pausou ou bateu com o dedo na tela: o gesto pela metade não vale mais (na
+## pausa, nem chega o aviso de que o dedo saiu).
+func _on_state_changed(_state: GameState.State) -> void:
+	_tracking = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# Só o toque conta. Os outros eventos que chegam no meio do gesto (o clique
 	# de mouse que o Godot imita a partir do toque, o arrastar do dedo) não

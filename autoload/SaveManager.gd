@@ -30,6 +30,9 @@ const DEFAULT_MUSIC_VOLUME := 0.8
 const DEFAULT_SFX_VOLUME := 1.0
 const DEFAULT_VOICE_VOLUME := 1.0
 
+## Onde salvar (os testes usam outro arquivo).
+var save_path: String = SAVE_PATH
+
 var high_score: int = 0
 var best_words: int = 0
 ## Volumes de 0 a 1 e mudos de cada canal.
@@ -240,7 +243,7 @@ func reset_progress() -> void:
 
 func load_data() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) != OK:
+	if cfg.load(save_path) != OK:
 		return
 	high_score = cfg.get_value("progress", "high_score", 0)
 	best_words = cfg.get_value("progress", "best_words", 0)
@@ -274,6 +277,6 @@ func save_data() -> void:
 	cfg.set_value("options", "music_muted", music_muted)
 	cfg.set_value("options", "sfx_muted", sfx_muted)
 	cfg.set_value("options", "voice_hint", voice_hint)
-	var err := cfg.save(SAVE_PATH)
+	var err := cfg.save(save_path)
 	if err != OK:
-		push_warning("Não foi possível salvar em %s (erro %d)" % [SAVE_PATH, err])
+		push_warning("Não foi possível salvar em %s (erro %d)" % [save_path, err])

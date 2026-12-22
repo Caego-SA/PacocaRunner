@@ -19,6 +19,7 @@ const HIGH_BOTTOM := 0.8 ## altura do vão embaixo do obstáculo alto
 ## Carrinho de feira: anda na direção da Paçoca.
 const SIZE_CART := Vector3(1.6, 1.4, 2.0)
 const CART_SPEED := 5.0 ## m/s a mais que a pista
+const CART_TRAVEL := 6.0 ## metros que ele anda, para nunca sair do trecho dele
 
 ## Buraco no chão: pular. Contorno irregular, gerado para cada buraco.
 const PIT_RADIUS := Vector2(1.02, 0.85) ## meia largura (X) e meio comprimento (Z)
@@ -67,6 +68,7 @@ const HIT_FORGIVENESS := 0.85
 var kind: int = PatternGenerator.Obstacle.BLOCK
 var lane := 1
 var _smashed := false
+var _cart_travel_left := CART_TRAVEL
 
 @onready var _mesh: MeshInstance3D = $Mesh
 @onready var _shape: CollisionShape3D = $Shape
@@ -108,7 +110,7 @@ func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOW
 	_shape.shape = shape
 	_shape.position.y = bottom + size.y / 2.0
 
-	set_physics_process(kind == PatternGenerator.Obstacle.CART)
+	set_physics_process(false) # o carrinho só anda depois de start_cart()
 	if ride == &"boat":
 		_mesh.position.y -= FLOAT_SINK
 
@@ -135,8 +137,19 @@ func smash() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if GameState.state == GameState.State.RUNNING:
-		position.z += CART_SPEED * delta
+	if GameState.state != GameState.State.RUNNING:
+		return
+	var step := minf(CART_SPEED * delta, _cart_travel_left)
+	position.z += step
+	_cart_travel_left -= step
+	if _cart_travel_left <= 0.0:
+		set_physics_process(false)
+
+
+## A Paçoca está chegando: o carrinho começa a vir na direção dela.
+func start_cart() -> void:
+	if kind == PatternGenerator.Obstacle.CART and not _smashed:
+		set_physics_process(true)
 
 
 ## Colmeia pendurada sobre o vale da tirolesa: desviar trocando de faixa.

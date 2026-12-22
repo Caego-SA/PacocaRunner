@@ -23,6 +23,8 @@ const LIVES_RIGHT := 24.0 ## distância da pílula das vidas até a borda direit
 const HEART_SIZE := Vector2(34.0, 30.0)
 const HEART_FULL := Color("#FF5A7A")
 const HEART_EMPTY := Color(1, 1, 1, 0.25)
+const SHIELD_TOP := 668.0 ## embaixo das pílulas de ímã, turbo e super giro
+const TOAST_TOP := 450.0 ## embaixo do quadro do desafio
 const TOAST_TIME := 2.2 ## segundos que o aviso fica na tela
 const MENU_BUTTONS_BOTTOM := 150.0 ## distância dos botões do menu até a base da tela
 const SHOP_SCENE := preload("res://scenes/Shop.tscn")
@@ -138,6 +140,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		GameState.toggle_pause()
 		get_viewport().set_input_as_handled()
+
+
+## Botão Voltar do Android: fecha a tela aberta, pausa a corrida ou, se não tem
+## mais nada para fechar, sai do jogo.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	for overlay in [_shop, _album, _options]:
+		if overlay.visible:
+			overlay.close()
+			return
+	match GameState.state:
+		GameState.State.RUNNING:
+			GameState.toggle_pause()
+		GameState.State.RESPAWNING:
+			pass
+		_:
+			get_tree().quit()
 
 
 func _on_score_changed(score: int) -> void:
@@ -366,7 +386,7 @@ func _build_menu() -> void:
 	_shield_label = UiStyle.label("", 22, true)
 	_shield_label.add_theme_color_override("font_outline_color", UiStyle.NAVY)
 	_shield_label.add_theme_constant_override("outline_size", 8)
-	_shield_label.position = Vector2(24.0, 290.0)
+	_shield_label.position = Vector2(24.0, SHIELD_TOP)
 	add_child(_shield_label)
 
 	_toast = UiStyle.label("", 28, true, UiStyle.TEXT_SOFT)
@@ -375,7 +395,7 @@ func _build_menu() -> void:
 	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.offset_top = 330.0
+	_toast.offset_top = TOAST_TOP
 	_toast.hide()
 	add_child(_toast)
 

@@ -32,7 +32,7 @@ const WALL_MARGIN := 0.6 ## distância da casa do fundo em que conta a batida
 const YAW_SMOOTH := 12.0 ## suavização do giro na curva
 const ROLL_SMOOTH := 8.0 ## suavização da inclinação lateral
 const FALL_DEATH_DEPTH := 2.0 ## metros abaixo da rua para contar a queda
-const EDGE_TOLERANCE := 0.4 ## degrau máximo ao pousar na borda de um buraco
+const EDGE_TOLERANCE := 0.4 ## degrau máximo ao pousar na borda do canal
 const SIDE_HIT_MARGIN := 0.5 ## distância lateral que separa raspão de batida de frente
 const PIT_FALL_DEPTH := -1.4 ## metros que a Paçoca afunda ao cair num buraco
 const PIT_FALL_TIME := 0.35
@@ -68,6 +68,10 @@ var _slide_timer := 0.0
 var _slide_after_landing := false
 var _rolling := false
 var _lean := 0.0
+## Atravessando o canal com a cenoura: vai até o outro lado mesmo se ela acabar.
+var _gliding := false
+## Estava em cima do canal no último passo (para saber se bateu na borda dele).
+var _over_canal := false
 
 @onready var _visual: Node3D = $Visual
 @onready var _animation: AnimationPlayer = $Visual/Model/AnimationPlayer
@@ -175,7 +179,9 @@ func _advance_segment() -> bool:
 
 func _update_vertical(delta: float) -> void:
 	var ground := segment.ground_world_y(distance_on_segment, lateral)
-	if is_nan(ground) and GameState.is_boost_active():
+	var over_canal := is_nan(ground)
+	_gliding = over_canal and (GameState.is_boost_active() or _gliding)
+	if _gliding:
 		# com a cenoura a Paçoca passa voando por cima do canal
 		ground = segment.global_position.y
 	match mode:
@@ -198,10 +204,12 @@ func _update_vertical(delta: float) -> void:
 				if _world_y < segment.global_position.y - FALL_DEATH_DEPTH:
 					_die("fall")
 			elif _world_y <= ground:
-				if ground - _world_y > EDGE_TOLERANCE:
+				# o degrau só mata na borda do canal: na rampa é só pousar
+				if _over_canal and ground - _world_y > EDGE_TOLERANCE:
 					_die("fall")
 				else:
 					_land(ground)
+	_over_canal = over_canal
 
 
 func _apply_transform() -> void:
@@ -308,7 +316,7 @@ func _on_area_entered(area: Area3D) -> void:
 	elif area.is_in_group("obstacles"):
 		var obstacle_x := PatternGenerator.lane_x(area.lane)
 		if absf(lateral - obstacle_x) > SIDE_HIT_MARGIN and lane != _previous_lane:
-			_stumble()
+			_stumble(area.lane)
 		elif GameState.try_shield():
 			# o patinete quebra no lugar da Paçoca
 			_boost_through(area)
@@ -352,9 +360,12 @@ func _on_magnet_field_entered(area: Area3D) -> void:
 		area.attract(self)
 
 
-## Raspão de lado: volta para a faixa anterior e perde um pouco de velocidade.
-func _stumble() -> void:
-	lane = _previous_lane
+## Raspão de lado: fica na faixa do lado do obstáculo em que ela está (nunca
+## dentro dele) e perde um pouco de velocidade.
+func _stumble(obstacle_lane: int) -> void:
+	var side := 1 if lateral > PatternGenerator.lane_x(obstacle_lane) else -1
+	lane = clampi(obstacle_lane + side, 0, PatternGenerator.LANES - 1)
+	_previous_lane = lane
 	GameState.stumble()
 
 
