@@ -1,6 +1,6 @@
 class_name ShopPreview
 extends RefCounted
-## Miniaturas 3D da loja: cada item (ímã, cenoura, biscoito, patinete,
+## Miniaturas 3D da loja: cada item (ímã, cenoura, biscoito, escudo,
 ## largada turbo e adereços) desenhado num SubViewport próprio, com o mesmo
 ## material toon do jogo. Renderiza uma vez só (não gasta quadro a quadro).
 
@@ -62,7 +62,7 @@ static func _model(id: StringName) -> Node3D:
 		ShopCatalog.COIN_UPGRADE:
 			return _prop(SceneryKit.COIN, Vector3(0.0, deg_to_rad(-20.0), 0.0))
 		ShopCatalog.SHIELD_ITEM:
-			return AccessoryKit.build_scooter()
+			return AccessoryKit.build_shield()
 		ShopCatalog.TURBO_START_ITEM:
 			var root := AccessoryKit.build_start_flag()
 			var carrot := _prop(SceneryKit.CARROT, Vector3(0.0, 0.0, deg_to_rad(-35.0)))

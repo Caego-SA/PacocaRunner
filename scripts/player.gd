@@ -310,14 +310,14 @@ func _on_area_entered(area: Area3D) -> void:
 		if absf(lateral - obstacle_x) > SIDE_HIT_MARGIN and lane != _previous_lane:
 			_stumble()
 		elif GameState.try_shield():
-			# o patinete quebra no lugar da Paçoca
+			# o escudo quebra no lugar da Paçoca
 			_boost_through(area)
 		elif area.kind == PatternGenerator.Obstacle.PIT:
 			_fall_into_pit()
 		else:
 			_die("crash")
 	elif area.is_in_group("gates"):
-		# só o portão da faixa da Paçoca conta; o errado a segura (ou o patinete)
+		# só o portão da faixa da Paçoca conta; o errado a segura (ou o escudo)
 		if not area.resolve(lane):
 			if GameState.try_shield():
 				area.break_open(lane)

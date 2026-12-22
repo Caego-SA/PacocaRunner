@@ -37,7 +37,7 @@ const ENTRIES := {
 	MAGNET_UPGRADE: [Kind.UPGRADE, "Ímã mais longo", "+2 s de ímã por nível", [150, 300, 600, 1000]],
 	CARROT_UPGRADE: [Kind.UPGRADE, "Cenoura mais longa", "+1 s de turbo por nível", [200, 400, 700, 1100]],
 	COIN_UPGRADE: [Kind.UPGRADE, "Biscoito valioso", "+2 pontos por biscoito por nível", [250, 500, 900]],
-	SHIELD_ITEM: [Kind.ITEM, "Patinete", "Aguenta uma batida e quebra no lugar da Paçoca", 120],
+	SHIELD_ITEM: [Kind.ITEM, "Escudo", "Aguenta uma batida e quebra no lugar da Paçoca", 120],
 	TURBO_START_ITEM: [Kind.ITEM, "Largada turbo", "Começa a corrida com a cenoura ligada", 150],
 	SUNGLASSES: [Kind.ACCESSORY, "Óculos escuros", "Estilo de praia", 300],
 	BOW: [Kind.ACCESSORY, "Laço", "Laço rosa na cabeça", 300],
