@@ -25,7 +25,7 @@ signal biome_changed(biome: int)
 signal spin_power_changed(active: bool)
 ## A Paçoca começou uma cambalhota do super giro.
 signal spin_started
-## O patinete aguentou uma batida no lugar da Paçoca.
+## O escudo aguentou uma batida no lugar da Paçoca.
 signal shield_used
 ## Mudou o número de vidas da corrida.
 signal lives_changed(lives: int)
@@ -195,7 +195,7 @@ func coin_score() -> int:
 	return ShopCatalog.coin_score(COIN_SCORE, SaveManager.upgrade_level(ShopCatalog.COIN_UPGRADE))
 
 
-## A Paçoca ia bater: se tiver um patinete, ele quebra no lugar dela.
+## A Paçoca ia bater: se tiver um escudo, ele quebra no lugar dela.
 func try_shield() -> bool:
 	if state != State.RUNNING or not SaveManager.use_item(ShopCatalog.SHIELD_ITEM):
 		return false
