@@ -13,10 +13,6 @@ config/quit_on_go_back=false
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://assets/icons/icon.png"
 
-[audio]
-
-general/text_to_speech=true
-
 [autoload]
 
 GameState="*res://autoload/GameState.gd"
