@@ -9,10 +9,10 @@ const MSG_GAME_OVER := "%s\n%s\n\nPontos: %d · Recorde: %d\nDistância: %d m%s\
 const SPEED_LINES_FADE := 0.35 ## segundos para os riscos do turbo aparecerem ou sumirem
 const RAIN_FADE := 2.5 ## segundos para a chuva na tela aparecer ou sumir
 const MSG_BANK := "Biscoitos guardados: %d"
-const MSG_SHIELD := "Patinete: %d"
+const MSG_SHIELD := "Escudo: %d"
 const MSG_TOAST_WORD := "Nova palavra no álbum: %s"
 const MSG_TOAST_PAGE := "Página %s completa! +%d biscoitos"
-const MSG_TOAST_SHIELD := "O patinete salvou a Paçoca!"
+const MSG_TOAST_SHIELD := "O escudo salvou a Paçoca!"
 const MSG_TOAST_TURBO := "Largada turbo!"
 const MSG_TOAST_SPIN := "Super giro! Toque para rolar"
 const MSG_LIFE_LOST := "%s\n\nPerdeu uma vida!\n%s\n\nVoltando um pouquinho..."
@@ -335,7 +335,7 @@ func _show_message(text: String) -> void:
 
 
 ## Botões do menu e do fim da corrida (Loja, Jogar, Álbum, Opções), biscoitos guardados,
-## contador de patinetes, aviso rápido, e as telas da loja, do álbum e das opções.
+## contador de escudos, aviso rápido, e as telas da loja, do álbum e das opções.
 func _build_menu() -> void:
 	_menu_box = VBoxContainer.new()
 	_menu_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
