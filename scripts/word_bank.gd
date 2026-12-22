@@ -183,6 +183,19 @@ static func album_rule_of(word: String) -> String:
 	return ""
 
 
+## Letras com acento ou cedilha e a letra simples de cada uma, na mesma ordem.
+const ACCENTED := "áàâãéêíóôõúç"
+const PLAIN := "aaaaeeiooouc"
+
+
+## Nome do arquivo da gravação da palavra: minúsculas, sem acento nem cedilha.
+static func audio_name(word: String) -> String:
+	var plain := word.to_lower()
+	for i in ACCENTED.length():
+		plain = plain.replace(ACCENTED[i], PLAIN[i])
+	return plain
+
+
 ## Posição (a partir de 0) da lacuna dentro da palavra completa, ou -1 se não estiver no banco.
 static func album_gap(word: String) -> int:
 	for entry in WORDS:

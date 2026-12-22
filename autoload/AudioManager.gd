@@ -36,13 +36,13 @@ const MUSIC_FADE_TIME := 0.6 ## segundos para a música subir ou descer
 const COIN_STREAK_WINDOW := 0.45 ## segundos entre biscoitos para contar como sequência
 const COIN_STREAK_STEP := 0.04 ## tom a mais por biscoito da sequência
 const COIN_STREAK_MAX := 0.4
-## Dica falada: a voz do sistema lê a palavra do desafio (Windows, Android,
-## navegador; no Linux precisa do speech-dispatcher). Sem voz em português, fica quieto.
-const VOICE_LANGUAGE := "pt"
+## Dica falada: cada palavra do WordBank tem a sua gravação, com a sílaba
+## tônica conferida (tools/audio/build_voice.py). Igual em todo aparelho.
+const WORDS_DIR := "res://assets/audio/words/"
 const VOICE_DELAY := 0.5 ## segundos depois do toque do desafio
-const VOICE_VOLUME := 100
-const VOICE_PITCH := 1.1
-const VOICE_RATE := 0.85
+## A música abaixa enquanto a palavra é falada, para dar para entender.
+const MUSIC_VOICE_DB := -14.0
+const MUSIC_DUCK_TIME := 0.15 ## segundos para a música abaixar
 const RECORD_DELAY := 0.7 ## segundos entre a batida e a fanfarra de recorde
 const SPIN_PITCH_VARIATION := 0.06
 const MIN_LEVEL := 0.001 ## volume mínimo da música (evita -inf dB)
@@ -53,6 +53,7 @@ var _silent := AudioServer.get_driver_name() == "Dummy"
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _music: AudioStreamPlayer
 var _music_tween: Tween
+var _voice: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _rain_tween: Tween
 var _raining := false
@@ -69,6 +70,9 @@ func _ready() -> void:
 		_sfx_pool.append(player)
 	_music = AudioStreamPlayer.new()
 	add_child(_music)
+	_voice = AudioStreamPlayer.new()
+	add_child(_voice)
+	_voice.finished.connect(_on_voice_finished)
 	_rain = AudioStreamPlayer.new()
 	_rain.stream = AMBIENCE_RAIN
 	add_child(_rain)
@@ -131,7 +135,7 @@ func _on_audio_options_changed() -> void:
 	if _raining:
 		_rain.volume_db = _rain_db()
 	if SaveManager.is_muted(SaveManager.Channel.VOICE):
-		DisplayServer.tts_stop()
+		_voice.stop()
 
 
 ## Volume da chuva: segue o volume dos sons do jogo.
@@ -208,24 +212,26 @@ func _on_life_lost(_reason: String, _lives_left: int) -> void:
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
 	play(&"challenge")
 	if not SaveManager.is_muted(SaveManager.Channel.VOICE):
-		get_tree().create_timer(VOICE_DELAY).timeout.connect(speak.bind(challenge.full_word().to_lower()))
+		get_tree().create_timer(VOICE_DELAY).timeout.connect(speak.bind(challenge.full_word()))
 
 
-## Lê um texto com a voz do sistema em português, se o aparelho tiver uma.
-func speak(text: String) -> void:
+## Fala uma palavra do WordBank (a gravação dela).
+func speak(word: String) -> void:
 	var level := SaveManager.effective_volume(SaveManager.Channel.VOICE)
-	var voice := _voice()
-	if voice.is_empty() or level <= 0.0:
+	var path := WORDS_DIR + WordBank.audio_name(word) + ".ogg"
+	if _silent or level <= 0.0 or not ResourceLoader.exists(path):
 		return
-	DisplayServer.tts_stop()
-	DisplayServer.tts_speak(text, voice, int(VOICE_VOLUME * level), VOICE_PITCH, VOICE_RATE)
+	_voice.stream = load(path)
+	_voice.volume_db = linear_to_db(level)
+	_voice.play()
+	if _music_tween:
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", _music_db(false) + MUSIC_VOICE_DB, MUSIC_DUCK_TIME)
 
 
-func _voice() -> String:
-	if not ProjectSettings.get_setting("audio/general/text_to_speech", false):
-		return ""
-	var voices := DisplayServer.tts_get_voices_for_language(VOICE_LANGUAGE)
-	return voices[0] if not voices.is_empty() else ""
+func _on_voice_finished() -> void:
+	_fade_music(GameState.state != GameState.State.RUNNING)
 
 
 func _on_challenge_answered(_challenge: WordBank.Challenge, correct: bool) -> void:

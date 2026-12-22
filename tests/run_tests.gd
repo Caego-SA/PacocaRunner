@@ -36,6 +36,7 @@ func _init() -> void:
 	test_shop_prices()
 	test_accessory_meshes()
 	test_album_pages()
+	test_word_recordings()
 	test_lives()
 	print("%d verificações, %d falhas" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -352,6 +353,19 @@ func test_shop_prices() -> void:
 			check(ShopCatalog.price(id, 0, 0, true) == -1, "adereço %s comprado duas vezes" % id)
 	check(is_equal_approx(ShopCatalog.magnet_duration(8.0, 2), 12.0), "ímã nível 2 deveria durar 12 s")
 	check(is_equal_approx(ShopCatalog.carrot_duration(5.0, 4), 9.0), "cenoura nível 4 deveria durar 9 s")
+
+
+## Toda palavra do banco precisa da sua gravação, e nenhuma divide o arquivo com outra.
+func test_word_recordings() -> void:
+	check(WordBank.audio_name("CORAÇÃO") == "coracao", "nome da gravação deveria ficar sem acento")
+	var seen: Array[String] = []
+	for rule in WordBank.ALBUM_RULES:
+		for word in WordBank.album_words(rule):
+			var file := WordBank.audio_name(word)
+			check(file not in seen, "%s divide a gravação %s com outra palavra" % [word, file])
+			seen.append(file)
+			check(FileAccess.file_exists("res://assets/audio/words/%s.ogg" % file),
+				"%s sem gravação (rode tools/audio/build_voice.py)" % word)
 
 
 func test_album_pages() -> void:
