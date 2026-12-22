@@ -880,26 +880,42 @@ def fern(seed=31):
     return b.finish()
 
 
-def _rock(b, center, radii, rnd, colors=(ROCK, ROCK_DARK, ROCK_LIGHT), moss=True, detail=3):
-    """Pedra arredondada: esfera com calombos largos, base achatada no chão,
-    degradê do escuro (embaixo) para o claro (em cima) e musgo no topo."""
+ROCK_WAIST = -0.25  # altura (na esfera de raio 1) onde a pedra começa a afinar para a base
+ROCK_BASE_STRETCH = 1.4  # estica a parte de baixo, para os calombos não deixarem a base acima do chão
+ROCK_BURIED = -0.12  # as pedras soltas entram um pouco na terra, para não abrir fresta na ladeira
+
+
+def _rock(b, center, radii, rnd, colors=(ROCK, ROCK_DARK, ROCK_LIGHT), moss=True, detail=3, ground=None):
+    """Pedra arredondada: esfera com calombos largos, base achatada, degradê do
+    escuro (embaixo) para o claro (em cima) e musgo no topo. `ground` é a
+    altura do chão onde ela se apoia; sem ele, a base fica logo abaixo do
+    meio (só para pedras encaixadas em outra peça, senão elas flutuam)."""
     res = bmesh.ops.create_icosphere(b.bm, subdivisions=detail, radius=1.0)
     verts = res["verts"]
     lobes = _lobes(rnd, 7, 0.22)
     cut = rnd.uniform(0.7, 0.85)  # topo levemente aplainado, como pedra de rio
+    base_z = ROCK_WAIST if ground is None else min(ROCK_WAIST, (ground - center[2]) / radii[2])
+    waist = math.sqrt(1.0 - ROCK_WAIST ** 2)  # raio da esfera na altura da cintura
     for v in verts:
         d = v.co.normalized()
         v.co = d * _bulge(d, lobes)
         if v.co.z > cut:
             v.co.z = cut + (v.co.z - cut) * 0.35
-        if v.co.z < -0.25:
-            v.co.z = -0.25
+        # abaixo da cintura a pedra afina pouco, para assentar com a base larga
+        r = math.hypot(d.x, d.y)
+        if d.z < ROCK_WAIST and r > 0.0:
+            widen = math.sqrt(waist / r)
+            v.co.x *= widen
+            v.co.y *= widen
+        if ground is not None and v.co.z < ROCK_WAIST:
+            v.co.z = ROCK_WAIST + (v.co.z - ROCK_WAIST) * ROCK_BASE_STRETCH
+        v.co.z = max(v.co.z, base_z)
     m = Matrix.LocRotScale(Vector(center), Euler((0, 0, rnd.uniform(0, 6.28))), Vector(radii))
     bmesh.ops.transform(b.bm, matrix=m, verts=verts)
     bmesh.ops.recalc_face_normals(b.bm, faces=list({f for v in verts for f in v.link_faces}))
     b.bm.normal_update()
     base, dark, light = colors
-    z0 = center[2] - radii[2] * 0.25
+    z0 = center[2] + radii[2] * base_z
     z1 = center[2] + radii[2] * cut
     _paint_gradient(b, verts, z0, z1, dark, light, top=MOSS if moss else None, top_from=0.62, rnd=rnd, jitter=0.08)
     # a base apoiada no chão fica chapada, sem degradê
@@ -911,8 +927,8 @@ def _rock(b, center, radii, rnd, colors=(ROCK, ROCK_DARK, ROCK_LIGHT), moss=True
 def rock_small(seed=41):
     rnd = random.Random(seed)
     b = Builder("RockSmall")
-    _rock(b, (0, 0, 0.2), (0.55, 0.45, 0.38), rnd)
-    _rock(b, (0.5, 0.25, 0.12), (0.28, 0.25, 0.2), rnd)
+    _rock(b, (0, 0, 0.2), (0.55, 0.45, 0.38), rnd, ground=ROCK_BURIED)
+    _rock(b, (0.5, 0.25, 0.12), (0.28, 0.25, 0.2), rnd, ground=ROCK_BURIED)
     return b.finish()
 
 
@@ -920,9 +936,9 @@ def boulder(seed=51):
     """Pedra grande da pista (no lugar do caixote): 1,5 m de largura, 1,6 m de altura."""
     rnd = random.Random(seed)
     b = Builder("Boulder")
-    _rock(b, (0, 0, 0.78), (0.78, 0.6, 0.85), rnd)
-    _rock(b, (0.45, 0.2, 0.3), (0.38, 0.35, 0.32), rnd)
-    _rock(b, (-0.5, -0.15, 0.25), (0.3, 0.3, 0.26), rnd)
+    _rock(b, (0, 0, 0.78), (0.78, 0.6, 0.85), rnd, ground=0.0)
+    _rock(b, (0.45, 0.2, 0.3), (0.38, 0.35, 0.32), rnd, ground=0.0)
+    _rock(b, (-0.5, -0.15, 0.25), (0.3, 0.3, 0.26), rnd, ground=0.0)
     return b.finish()
 
 
@@ -1158,7 +1174,7 @@ def mountains(seed=71):
                     segments=6, rings=4)
     for k in range(10):
         a = k * math.pi / 9
-        _rock(b, (math.cos(a) * 10, 8 + math.sin(a) * 8, 0.6), (1.8, 1.4, 1.3), rnd, moss=False, detail=2)
+        _rock(b, (math.cos(a) * 10, 8 + math.sin(a) * 8, 0.6), (1.8, 1.4, 1.3), rnd, moss=False, detail=2, ground=0.0)
     # rio descendo para a frente, entre pedras, com corredeiras de espuma
     y = 14.0
     while y < RIVER_END:
@@ -1167,9 +1183,9 @@ def mountains(seed=71):
         for side in (-1, 1):
             if rnd.random() < 0.8:
                 _rock(b, (x + side * (RIVER_WIDTH / 2 + rnd.uniform(-0.3, 0.8)), y + rnd.uniform(0, 3), 0.4),
-                      (rnd.uniform(1.0, 1.7), 1.2, rnd.uniform(0.8, 1.2)), rnd, moss=True, detail=2)
+                      (rnd.uniform(1.0, 1.7), 1.2, rnd.uniform(0.8, 1.2)), rnd, moss=True, detail=2, ground=0.0)
         if rnd.random() < 0.45:
-            _rock(b, (x + rnd.uniform(-2, 2), y + 1.5, 0.3), (0.9, 0.8, 0.6), rnd, moss=False, detail=1)
+            _rock(b, (x + rnd.uniform(-2, 2), y + 1.5, 0.3), (0.9, 0.8, 0.6), rnd, moss=False, detail=1, ground=0.0)
             _leaf_clump(b, (x + rnd.uniform(-2, 2), y + 2.2, 0.35), (1.6, 0.6, 0.3), rnd, MIST, FOAM,
                         segments=6, rings=4)
         y += 3.0
@@ -1615,7 +1631,7 @@ def gate_frame():
         b.cylinder((x, 0, 0.0), 0.15, 0.13, 0.12, WOOD_DARK, segments=10)
         for k in range(3):  # pedrinhas e capim no pé do poste
             a = rnd.uniform(0, 2 * math.pi)
-            _rock(b, (x + math.cos(a) * 0.22, math.sin(a) * 0.22, 0.04), (0.09, 0.08, 0.07), rnd, moss=False, detail=1)
+            _rock(b, (x + math.cos(a) * 0.22, math.sin(a) * 0.22, 0.04), (0.09, 0.08, 0.07), rnd, moss=False, detail=1, ground=0.0)
         _leaf_clump(b, (x - side * 0.05, 0.18, 0.05), (0.18, 0.12, 0.12), rnd, FERN_DARK, FOREST_SUN, segments=7, rings=4)
     # borda de madeira em volta da placa (dos dois lados)
     for y in (-0.075, 0.075):

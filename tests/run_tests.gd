@@ -4,6 +4,7 @@ extends SceneTree
 
 const Generator := preload("res://scripts/pattern_generator.gd")
 const Words := preload("res://scripts/word_bank.gd")
+const Kit := preload("res://scripts/scenery_kit.gd")
 
 var _failures := 0
 var _checks := 0
@@ -35,6 +36,7 @@ func _init() -> void:
 	test_special_spacing()
 	test_shop_prices()
 	test_accessory_meshes()
+	test_rocks_touch_the_ground()
 	test_album_pages()
 	test_lives()
 	print("%d verificações, %d falhas" % [_checks, _failures])
@@ -398,3 +400,37 @@ func test_accessory_meshes() -> void:
 		check(triangles <= MAX_TRIANGLES, "adereço %s pesado: %d triângulos" % [id, triangles])
 		check(head.encloses(mesh.get_aabb()), "adereço %s fora da cabeça: %s" % [id, mesh.get_aabb()])
 	check(Headwear.mesh(ShopCatalog.SHIELD_ITEM) == null, "item que não é adereço não deveria ter malha")
+
+
+## Cada pedra (parte solta da malha) precisa ter a base no chão, sem flutuar.
+func test_rocks_touch_the_ground() -> void:
+	for rock: StringName in [&"RockSmall", &"Boulder"]:
+		var bottoms := _part_bottoms(Kit.mesh(rock))
+		check(bottoms.size() > 1, "%s deveria ter mais de uma pedra" % rock)
+		for bottom in bottoms:
+			check(bottom <= 0.01, "%s com uma pedra a %.2f m do chão" % [rock, bottom])
+
+
+## Altura mais baixa de cada parte solta da malha (vértices ligados por triângulos).
+func _part_bottoms(mesh: Mesh) -> Array[float]:
+	var faces := mesh.get_faces()
+	var parent: Dictionary = {}
+	for i in range(0, faces.size(), 3):
+		for j in 3:
+			var point := faces[i + j].snappedf(0.0001)
+			if not parent.has(point):
+				parent[point] = point
+			parent[_part_root(parent, point)] = _part_root(parent, faces[i].snappedf(0.0001))
+	var bottoms: Dictionary = {}
+	for point: Vector3 in parent:
+		var part := _part_root(parent, point)
+		bottoms[part] = minf(bottoms.get(part, INF), point.y)
+	var result: Array[float] = []
+	result.assign(bottoms.values())
+	return result
+
+
+func _part_root(parent: Dictionary, point: Vector3) -> Vector3:
+	while parent[point] != point:
+		point = parent[point]
+	return point
