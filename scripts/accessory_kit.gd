@@ -1,35 +1,23 @@
 class_name AccessoryKit
 extends RefCounted
-## Monta os adereços da loja (óculos, laço, chapéus, coroa) com peças simples
-## e o material toon. As medidas estão no espaço do modelo da Paçoca (em pé,
-## olhando para -Z); a Paçoca prende o resultado no osso da cabeça.
-## Também monta o barquinho e a roldana da tirolesa dos trechos especiais.
+## Monta por código os objetos com o material toon: os adereços da loja (as
+## formas ficam no Headwear; a Paçoca prende o resultado no osso da cabeça), o
+## barquinho e a roldana dos trechos especiais e as miniaturas dos itens.
 
 const TOON := preload("res://materials/toon_carrot.tres")
-const HEAD_TOP := Vector3(0.0, 1.1, -0.42) ## alto da cabeça, entre as orelhas
-const EYE_HEIGHT := 0.965
-const EYE_X := 0.15
-const FACE_FRONT := -0.63 ## frente dos olhos
 ## Onde a cenoura fica na miniatura da largada turbo, ao lado da bandeira.
 const START_FLAG_CARROT := Vector3(0.32, 0.25, 0.1)
 
 static var _materials: Dictionary = {}
 
 
+## Adereço da cabeça: uma malha só, com a cor nos vértices (ver Headwear).
 static func build(id: StringName) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Accessory"
-	match id:
-		ShopCatalog.SUNGLASSES:
-			_sunglasses(root)
-		ShopCatalog.BOW:
-			_bow(root)
-		ShopCatalog.PARTY_HAT:
-			_party_hat(root)
-		ShopCatalog.STRAW_HAT:
-			_straw_hat(root)
-		ShopCatalog.FLOWER_CROWN:
-			_flower_crown(root)
+	var mesh := Headwear.mesh(id)
+	if mesh != null:
+		add_mesh(root, mesh, Color.WHITE, Vector3.ZERO).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return root
 
 
@@ -78,65 +66,6 @@ static func box(size: Vector3) -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	return mesh
-
-
-static func _sunglasses(root: Node3D) -> void:
-	var frame := Color("#2A2230")
-	var lens := Color("#3B3F7A")
-	for side in [-1.0, 1.0]:
-		var center := Vector3(side * EYE_X, EYE_HEIGHT, FACE_FRONT)
-		add_mesh(root, cylinder(0.085, 0.085, 0.03, 20), frame, center, Vector3(PI / 2.0, 0.0, 0.0))
-		add_mesh(root, cylinder(0.07, 0.07, 0.035, 20), lens, center + Vector3(0, 0, -0.004), Vector3(PI / 2.0, 0.0, 0.0))
-		# haste indo para trás da orelha
-		add_mesh(root, box(Vector3(0.02, 0.02, 0.2)), frame, Vector3(side * 0.24, EYE_HEIGHT + 0.01, FACE_FRONT + 0.1), Vector3(0.0, side * 0.5, 0.0))
-	add_mesh(root, box(Vector3(0.1, 0.022, 0.022)), frame, Vector3(0.0, EYE_HEIGHT + 0.03, FACE_FRONT + 0.01))
-
-
-static func _bow(root: Node3D) -> void:
-	var pink := Color("#F25C9A")
-	var center := HEAD_TOP + Vector3(-0.07, 0.03, -0.06)
-	for side in [-1.0, 1.0]:
-		# duas alças achatadas, abrindo para cima, e as pontinhas caindo
-		add_mesh(root, sphere(0.06), pink, center + Vector3(side * 0.075, 0.012, 0.0), Vector3(0.0, 0.0, side * 0.35), Vector3(1.4, 1.0, 0.55))
-		add_mesh(root, sphere(0.03), pink.darkened(0.08), center + Vector3(side * 0.04, -0.05, 0.0), Vector3(0.0, 0.0, -side * 0.5), Vector3(0.8, 1.6, 0.5))
-	add_mesh(root, sphere(0.035), pink.darkened(0.15), center)
-
-
-static func _party_hat(root: Node3D) -> void:
-	var base := HEAD_TOP + Vector3(0.0, 0.02, 0.0)
-	var colors := [Color("#4FB3E8"), Color("#FFD24A"), Color("#F25C9A")]
-	var height := 0.36
-	var bands := 3
-	for i in bands:
-		var t0 := float(i) / bands
-		var t1 := float(i + 1) / bands
-		var radius := 0.13
-		add_mesh(root, cylinder(radius * (1.0 - t1), radius * (1.0 - t0), height / bands), colors[i % colors.size()],
-			base + Vector3(0.0, height * (t0 + t1) / 2.0, 0.0))
-	add_mesh(root, sphere(0.05), Color("#FFFFFF"), base + Vector3(0.0, height + 0.03, 0.0))
-
-
-static func _straw_hat(root: Node3D) -> void:
-	var straw := Color("#E8C46A")
-	var base := HEAD_TOP + Vector3(0.0, 0.03, 0.02)
-	var tilt := Vector3(-0.15, 0.0, 0.0)
-	add_mesh(root, cylinder(0.34, 0.34, 0.025, 24), straw, base, tilt)
-	add_mesh(root, cylinder(0.14, 0.17, 0.16, 20), straw.darkened(0.05), base + Vector3(0.0, 0.08, 0.012), tilt)
-	add_mesh(root, cylinder(0.172, 0.172, 0.04, 20), Color("#D93F3F"), base + Vector3(0.0, 0.03, 0.004), tilt)
-
-
-static func _flower_crown(root: Node3D) -> void:
-	var colors := [Color("#B48CE0"), Color("#E58CC0"), Color("#FFFFFF"), Color("#9C7AD6"), Color("#F2A6CF")]
-	var center := HEAD_TOP + Vector3(0.0, -0.02, -0.02)
-	var count := 11
-	for i in count:
-		var angle := TAU * i / count
-		var spot := center + Vector3(cos(angle) * 0.2, 0.0, sin(angle) * 0.17)
-		add_mesh(root, sphere(0.05), colors[i % colors.size()], spot)
-		add_mesh(root, sphere(0.022), Color("#FFE27A"), spot + Vector3(0.0, 0.04, 0.0))
-	for i in 6:
-		var angle := TAU * (i + 0.5) / 6.0
-		add_mesh(root, sphere(0.035), Color("#5C9A45"), center + Vector3(cos(angle) * 0.21, -0.02, sin(angle) * 0.18), Vector3.ZERO, Vector3(1.0, 0.5, 1.6))
 
 
 ## Barquinho do canal: casco vermelho e branco, os pés da Paçoca no convés (y = 0).
