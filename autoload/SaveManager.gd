@@ -14,6 +14,8 @@ signal shop_changed
 signal accessory_changed(id: StringName)
 ## Palavra nova no álbum; page_complete quando fechou a página da grafia.
 signal album_word_added(word: String, rule: String, page_complete: bool)
+## Ganhou um adereço que não se compra (o capacete da fase secreta).
+signal accessory_unlocked(id: StringName)
 signal voice_hint_changed(enabled: bool)
 ## Mudou um volume ou um mudo (música, dica falada ou sons).
 signal audio_options_changed
@@ -119,6 +121,19 @@ func buy(id: StringName) -> bool:
 			accessory_changed.emit(accessory)
 	bank_changed.emit(bank)
 	shop_changed.emit()
+	save_data()
+	return true
+
+
+## Ganha um adereço sem pagar (uma vez); já fica equipado, como na compra.
+func unlock_accessory(id: StringName) -> bool:
+	if owns(id):
+		return false
+	owned_accessories.append(id)
+	accessory = id
+	accessory_changed.emit(accessory)
+	shop_changed.emit()
+	accessory_unlocked.emit(id)
 	save_data()
 	return true
 

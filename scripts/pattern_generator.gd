@@ -16,10 +16,14 @@ const LANES := 3
 ## estrada de terra na floresta até a cachoeira do Piraí e, quando a floresta
 ## acaba (CITY_DISTANCE), o centro da cidade à noite, cheio de prédios. Depois
 ## do centro (RAIN_DISTANCE), de volta ao calçadão do rio, só que com chuva.
-enum Biome { TOWN, FOREST, CITY, TOWN_RAIN }
+## SPACE é a fase secreta: só se chega pela caçamba com o portal, no centro.
+enum Biome { TOWN, FOREST, CITY, TOWN_RAIN, SPACE }
 const FOREST_DISTANCE := 800.0
 const CITY_DISTANCE := 1600.0
 const RAIN_DISTANCE := 2400.0
+## Trecho do centro em que pode nascer a caçamba com o portal da fase secreta.
+const PORTAL_MIN_DISTANCE := 1680.0
+const PORTAL_MAX_DISTANCE := 2050.0
 const LANE_WIDTH := 2.5 ## distância entre os centros das faixas, em metros
 
 ## Pesos do sorteio de cada tipo. O carrinho só aparece com dificuldade.
@@ -295,6 +299,31 @@ func make_row(difficulty: float, allow_cart: bool = true) -> Array[int]:
 	if not is_passable(row):
 		row[lanes[0]] = Obstacle.LOW if rng.randf() < 0.5 else Obstacle.HIGH
 	return row
+
+
+## Onde nasce a caçamba do portal, para uma pista que começa em `start` metros:
+## a primeira caçamba depois desta distância (INF se já passou do trecho).
+func pick_portal_distance(start: float) -> float:
+	if start >= PORTAL_MAX_DISTANCE:
+		return INF
+	return rng.randf_range(maxf(start, PORTAL_MIN_DISTANCE), PORTAL_MAX_DISTANCE)
+
+
+## Escolhe a caçamba da fileira que leva o portal e devolve a faixa dela. Se a
+## fileira não tem nenhuma, uma faixa vira caçamba, sem fechar a passagem.
+func place_portal(row: Array[int]) -> int:
+	var found := row.find(Obstacle.BLOCK)
+	if found >= 0:
+		return found
+	var lanes: Array[int] = [0, 1, 2]
+	_shuffle(lanes)
+	for lane in lanes:
+		var changed: Array[int] = row.duplicate()
+		changed[lane] = Obstacle.BLOCK
+		if is_passable(changed):
+			row[lane] = Obstacle.BLOCK
+			return lane
+	return -1
 
 
 ## Uma faixa vazia da fileira, sorteada, ou -1 se não houver.

@@ -22,6 +22,13 @@ const LENS_SIZE := Vector2(0.104, 0.086)
 const LENS_YAW := 0.2
 const LENS_SQUARE := 2.7 ## 2 = oval, maior = mais quadrada
 
+## Capacete de astronauta: bolha de vidro em volta da cabeça inteira, com as orelhas.
+const HELMET_CENTER := Vector3(0.0, 1.06, -0.47)
+const HELMET_RADIUS := 0.37
+const HELMET_COLLAR := 0.72 ## a gola fica a esta fração do raio abaixo do meio
+const HELMET_WHITE := Color("#F4F1FA")
+const HELMET_GRAY := Color("#B9B4D6")
+
 const STRAW := Color("#EBC76C")
 const STRAW_DARK := Color("#CF9F47")
 const RIBBON_RED := Color("#D93F3F")
@@ -55,6 +62,8 @@ static func mesh(id: StringName) -> ArrayMesh:
 				_witch_hat(sculptor)
 			ShopCatalog.FLOWER_CROWN:
 				_flower_crown(sculptor)
+			ShopCatalog.ASTRONAUT_HELMET:
+				_astronaut_helmet(sculptor)
 			_:
 				return null
 		_meshes[id] = sculptor.commit()
@@ -394,3 +403,40 @@ static func _leaf(s: MeshSculptor, length: float, color: Color) -> void:
 		var x := cos(TAU * v)
 		return Vector3(x * wide, sin(TAU * v) * 0.004 + absf(x) * wide * 0.4 - u * u * 0.012, u * length),
 		func(_u: float, v: float) -> Color: return color.lightened(0.15 * absf(cos(TAU * v))))
+
+
+# --- Capacete de astronauta ---
+
+## Partes sólidas do capacete: gola, fones, arco e antena. A bolha de vidro é
+## transparente e vem do AccessoryKit.
+static func _astronaut_helmet(s: MeshSculptor) -> void:
+	s.transform = Transform3D(Basis.IDENTITY, HELMET_CENTER)
+	# gola branca com friso rosa da bandana
+	var drop := -HELMET_RADIUS * HELMET_COLLAR
+	var ring := HELMET_RADIUS * sqrt(1.0 - HELMET_COLLAR * HELMET_COLLAR)
+	_hoop(s, Vector3(0.0, drop, 0.0), Vector3.RIGHT, Vector3.BACK, ring + 0.008, 0.034, HELMET_WHITE)
+	_hoop(s, Vector3(0.0, drop + 0.036, 0.0), Vector3.RIGHT, Vector3.BACK, ring + 0.03, 0.013, PINK)
+	# arco por cima da cabeça, de um fone ao outro
+	var arch := PackedVector3Array()
+	for i in 25:
+		var angle := PI * i / 24.0
+		arch.append(Vector3(cos(angle), sin(angle), 0.0) * (HELMET_RADIUS + 0.006))
+	s.tube(arch, 0.018, MeshSculptor.flat(HELMET_WHITE), false, 8)
+	for side: float in [-1.0, 1.0]:
+		# fone branco com miolo laranja
+		s.blob(Vector3(side * (HELMET_RADIUS + 0.008), 0.0, 0.0), Vector3(0.036, 0.085, 0.085), HELMET_WHITE, 8, 16)
+		s.blob(Vector3(side * (HELMET_RADIUS + 0.034), 0.0, 0.0), Vector3(0.02, 0.05, 0.05), WITCH_BAND, 6, 14)
+	# antena com bolinha dourada
+	var top := HELMET_RADIUS + 0.01
+	s.tube(PackedVector3Array([Vector3(0.0, top, 0.0), Vector3(0.0, top + 0.13, 0.03)]), 0.008, MeshSculptor.flat(HELMET_GRAY))
+	s.blob(Vector3(0.0, top, 0.0), Vector3(0.045, 0.022, 0.045), HELMET_GRAY, 6, 12)
+	s.blob(Vector3(0.0, top + 0.145, 0.034), Vector3.ONE * 0.032, GOLD, 8, 12)
+
+
+## Argola de raio `radius` no plano dos eixos `x` e `y`.
+static func _hoop(s: MeshSculptor, center: Vector3, x: Vector3, y: Vector3, radius: float, thickness: float, color: Color) -> void:
+	var path := PackedVector3Array()
+	for i in 40:
+		var angle := TAU * i / 40.0
+		path.append(center + (x * cos(angle) + y * sin(angle)) * radius)
+	s.tube(path, thickness, MeshSculptor.flat(color), true, 8)

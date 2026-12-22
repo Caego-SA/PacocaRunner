@@ -10,6 +10,8 @@ const KEEP_BEHIND := 1 ## segmentos mantidos atrás da Paçoca
 const CHALLENGE_ANNOUNCE_TIME := 5.0
 ## Quantos segmentos anteriores o cenário de um novo segmento precisa respeitar.
 const SCENERY_NEIGHBORS := 4
+## Ao voltar do espaço, a rua fica livre por estes metros.
+const RETURN_CLEARANCE := 30.0
 
 var _segments: Array[TrackSegment] = []
 var _generator := PatternGenerator.new()
@@ -23,12 +25,15 @@ var _last_kind: int = PatternGenerator.Segment.STRAIGHT
 ## Metros de pista já montados desde a largada (decide o cenário do próximo trecho).
 var _track_length := 0.0
 var _last_biome: int = PatternGenerator.Biome.TOWN
+## Metros da largada a partir dos quais nasce a caçamba do portal (INF = nenhuma).
+var _portal_distance := INF
 
 
 func _ready() -> void:
 	# depois de perder uma vida, a pista nova começa no ponto de volta
 	_track_length = GameState.track_start
 	_last_biome = PatternGenerator.biome_at(_track_length)
+	_portal_distance = _generator.pick_portal_distance(_track_length)
 	GameState.state_changed.connect(_on_state_changed)
 	for i in SAFE_SEGMENTS:
 		_append(PatternGenerator.Segment.STRAIGHT, true)
@@ -50,6 +55,18 @@ func on_player_segment_entered(segment: TrackSegment) -> void:
 	_announce_challenges()
 	if segment.biome != GameState.biome:
 		GameState.enter_biome(segment.biome)
+
+
+## A Paçoca foi para a fase secreta (true) ou voltou (false): a cidade some e
+## para no tempo, para ela voltar exatamente ao mesmo ponto.
+func set_frozen(frozen: bool) -> void:
+	visible = not frozen
+	process_mode = Node.PROCESS_MODE_DISABLED if frozen else Node.PROCESS_MODE_INHERIT
+
+
+func clear_around(point: Vector3) -> void:
+	for segment in _segments:
+		segment.clear_obstacles(point, RETURN_CLEARANCE)
 
 
 ## A corrida começou ou voltou depois de perder uma vida: mostra a palavra dos
@@ -104,6 +121,11 @@ func _append(kind: int, empty: bool, challenge: WordBank.Challenge = null) -> vo
 	segment.biome_entry = segment.biome != _last_biome
 	# depois de curva fechada, uma reta sem obstáculos para a Paçoca se ajeitar
 	segment.obstacle_free = PatternGenerator.is_corner(_last_kind)
+	segment.has_portal = kind == PatternGenerator.Segment.STRAIGHT and not empty and challenge == null \
+		and segment.biome == PatternGenerator.Biome.CITY and not segment.obstacle_free \
+		and _track_length >= _portal_distance and not GameState.space_visited
+	if segment.has_portal:
+		_portal_distance = INF # uma caçamba só
 	segment.neighbors.assign(_segments.slice(maxi(_segments.size() - SCENERY_NEIGHBORS, 0)))
 	segment.setup(kind, start_offset, _generator, GameState.difficulty(), empty, challenge)
 	if challenge:
@@ -128,7 +150,7 @@ func _trim_behind() -> void:
 ## segundos da Paçoca (contando do começo do segmento atual). Uma de cada vez:
 ## a próxima espera a Paçoca passar pelos portões da anterior.
 func _announce_challenges() -> void:
-	if GameState.state != GameState.State.RUNNING or GameState.challenge != null:
+	if GameState.state != GameState.State.RUNNING or GameState.challenge != null or GameState.in_space:
 		return
 	var index := _segments.find(_current)
 	while not _pending_challenges.is_empty():

@@ -16,6 +16,14 @@ const MSG_TOAST_SHIELD := "O escudo salvou a Paçoca!"
 const MSG_TOAST_TURBO := "Largada turbo!"
 const MSG_TOAST_SPIN := "Super giro! Toque para rolar"
 const MSG_LIFE_LOST := "%s\n\nPerdeu uma vida!\n%s\n\nVoltando um pouquinho..."
+const MSG_SPACE_ENTER := "Fase secreta!"
+const MSG_SPACE_DISTANCE := "%d/%d m"
+const MSG_SPACE_FAILED := "%s\n\nDe volta para a cidade..."
+const MSG_SPACE_DONE := "Fase secreta completa!"
+const MSG_SPACE_PRIZE := "Fase secreta completa!\nVocê ganhou: %s"
+## Clarão da ida e da volta do espaço.
+const FLASH_COLOR := Color(0.93, 0.85, 1.0)
+const FLASH_TIME := 0.7
 const MSG_LIVES_LEFT_ONE := "Só falta 1 vida"
 const MSG_LIVES_LEFT := "Faltam %d vidas"
 const LIVES_TOP := 182.0 ## altura da pílula das vidas (embaixo da de palavras)
@@ -50,6 +58,7 @@ const END_REASONS := {
 	"fall": "A Paçoca caiu no canal!",
 	"pit": "A Paçoca caiu num buraco!",
 	"wrong": "Portão errado!",
+	"space": "A Paçoca saiu flutuando pelo espaço!",
 }
 
 @onready var _score_label: Label = %ScoreLabel
@@ -84,6 +93,7 @@ var _toast: Label
 var _shop: Control
 var _album: Control
 var _options: Control
+var _flash: ColorRect
 var _lives_pill: PanelContainer
 var _hearts: Array[Control] = []
 
@@ -123,6 +133,12 @@ func _ready() -> void:
 	SaveManager.shop_changed.connect(_update_shield_label)
 	SaveManager.album_word_added.connect(_on_album_word_added)
 	GameState.shield_used.connect(_show_toast.bind(MSG_TOAST_SHIELD))
+	_build_flash()
+	GameState.space_entered.connect(_on_space_entered)
+	GameState.space_ended.connect(_on_space_ended)
+	GameState.space_left.connect(_on_space_left)
+	GameState.space_distance_changed.connect(_on_space_distance_changed)
+	SaveManager.accessory_unlocked.connect(_on_accessory_unlocked)
 	_on_bank_changed(SaveManager.bank)
 	_on_state_changed(GameState.state)
 
@@ -306,6 +322,53 @@ func _on_life_lost(reason: String, lives_left: int) -> void:
 	_lives_pill.scale = Vector2.ONE * 1.3
 	var tween := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_lives_pill, "scale", Vector2.ONE, POP_TIME * 2.0)
+
+
+## Entrou no portal: clarão e, se havia uma palavra na tela, ela espera a volta.
+func _on_space_entered() -> void:
+	_flash_screen()
+	_challenge_panel.hide()
+	_show_toast(MSG_SPACE_ENTER)
+
+
+func _on_space_ended(completed: bool, reason: String) -> void:
+	if completed:
+		_show_toast(MSG_SPACE_DONE)
+	else:
+		_show_message(MSG_SPACE_FAILED % END_REASONS.get(reason, ""))
+
+
+func _on_space_left() -> void:
+	_flash_screen()
+	_message_panel.visible = false
+	if GameState.challenge != null:
+		_on_challenge_shown(GameState.challenge)
+
+
+func _on_space_distance_changed(meters: int) -> void:
+	_distance_label.text = MSG_SPACE_DISTANCE % [meters, int(SpacePath.LENGTH)]
+
+
+func _on_accessory_unlocked(id: StringName) -> void:
+	_show_toast(MSG_SPACE_PRIZE % ShopCatalog.title(id))
+
+
+func _build_flash() -> void:
+	_flash = ColorRect.new()
+	_flash.color = FLASH_COLOR
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.hide()
+	add_child(_flash)
+	move_child(_flash, 0) # por baixo dos números e avisos
+
+
+func _flash_screen() -> void:
+	_flash.modulate.a = 1.0
+	_flash.show()
+	var tween := create_tween()
+	tween.tween_property(_flash, "modulate:a", 0.0, FLASH_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_callback(_flash.hide)
 
 
 func _on_lives_changed(lives: int) -> void:

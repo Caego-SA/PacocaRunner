@@ -62,11 +62,18 @@ const COLOR_HIVE := Color("#F2B33D")
 const COLOR_HIVE_DARK := Color("#C98A22")
 const COLOR_ROPE := Color("#8A6A45")
 
+## Espiral do portal, no lugar do adesivo de reciclagem da caçamba (discreta).
+const PORTAL_SIZE := 0.58
+const PORTAL_POSITION := Vector3(0.0, 0.85, 0.56)
+const PORTAL_ENERGY := 0.3
+
 ## Encolhe a colisão na largura e profundidade para a batida parecer justa.
 const HIT_FORGIVENESS := 0.85
 
 var kind: int = PatternGenerator.Obstacle.BLOCK
 var lane := 1
+## Caçamba com a espiral: acertar nela leva para a fase secreta no espaço.
+var is_portal := false
 var _smashed := false
 var _cart_travel_left := CART_TRAVEL
 
@@ -113,6 +120,14 @@ func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOW
 	set_physics_process(false) # o carrinho só anda depois de start_cart()
 	if ride == &"boat":
 		_mesh.position.y -= FLOAT_SINK
+
+
+## Esta caçamba esconde o portal da fase secreta.
+func add_portal() -> void:
+	is_portal = true
+	var portal := SpaceTrack.make_portal(PORTAL_SIZE, PORTAL_ENERGY)
+	portal.position = PORTAL_POSITION
+	_mesh.add_child(portal)
 
 
 ## A Paçoca passou com a cenoura: o obstáculo sai voando girando e some.

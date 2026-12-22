@@ -36,6 +36,11 @@ func _run() -> void:
 	await test_boost_ends_over_the_canal()
 	await test_pause_when_leaving_the_game()
 	await test_android_back_button()
+	await test_portal_dumpster_exists()
+	await test_space_and_back()
+	await test_space_failure_costs_no_life()
+	await test_space_fall()
+	await test_space_can_be_finished()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	paused = false
 	print("%d verificações da cena, %d falhas" % [_checks, _failures])
@@ -75,6 +80,7 @@ func _segments() -> Array:
 ## Corrida longa com a cenoura sempre ligada, conferindo a pista no caminho.
 func test_long_run() -> void:
 	await _start_game()
+	_state.space_visited = true # sem a fase secreta, que tem os testes dela
 	var shown: Array = []
 	var on_shown := func(challenge: RefCounted) -> void:
 		check(_state.challenge == challenge, "palavra na tela diferente da atual")
@@ -148,6 +154,7 @@ func test_challenge_after_respawn() -> void:
 	_state.challenge_shown.connect(on_shown)
 	_state.challenge_answered.connect(on_answered)
 	await _start_game()
+	_state.space_visited = true # sem a fase secreta no caminho
 	for i in RESPAWNS:
 		_state.lives.refill()
 		_state.speed = 28.0
@@ -257,6 +264,164 @@ func test_pause_when_leaving_the_game() -> void:
 	check(_state.state == _state.State.PAUSED, "a corrida continuou sem o jogador")
 	if _state.state == _state.State.PAUSED:
 		_state.toggle_pause()
+
+
+## Corridas que começam no centro: aparece uma caçamba com o portal, só uma.
+func test_portal_dumpster_exists() -> void:
+	for i in 6:
+		await _start_game_at(PatternGenerator.PORTAL_MAX_DISTANCE - 200.0)
+		var portals := {}
+		while _state.distance < PatternGenerator.RAIN_DISTANCE and _state.state == _state.State.RUNNING:
+			_state.speed = FAST_SPEED
+			_state.activate_boost()
+			_player().set_physics_process(true)
+			for segment in _segments():
+				for item in segment._items.get_children():
+					if item.is_in_group("obstacles") and item.is_portal:
+						portals[item.get_instance_id()] = true
+						item.is_portal = false # conta e passa reto
+			await physics_frame
+		check(portals.size() == 1, "%d caçambas com portal no centro" % portals.size())
+
+
+## Corrida nova com a pista já começando no centro da cidade.
+func _start_game_at(distance: float) -> void:
+	await _start_game()
+	_state.distance = distance
+	_state.track_start = distance
+	_state.biome = PatternGenerator.biome_at(distance)
+	_state._resume = true
+	reload_current_scene()
+	await _frames(4)
+	check(_state.state == _state.State.RUNNING, "a corrida não começou no centro")
+
+
+## Acerta uma caçamba de portal na faixa da Paçoca, de verdade, pela física.
+func _hit_portal() -> void:
+	var player := _player()
+	for segment in _segments():
+		segment.clear_obstacles(player.global_position, 60.0)
+	var obstacle: Node = load("res://scenes/Obstacle.tscn").instantiate()
+	player.segment._items.add_child(obstacle)
+	obstacle.position = Vector3(player.lateral, 0.0, -player.distance_on_segment - 3.0)
+	obstacle.setup(PatternGenerator.Obstacle.BLOCK, player.lane, PatternGenerator.Biome.CITY)
+	obstacle.add_portal()
+	for i in 60:
+		if _state.in_space:
+			break
+		await physics_frame
+	check(_state.in_space, "a caçamba do portal não levou para o espaço")
+	await _frames(2)
+	check(player.is_in_space() and _state.biome == PatternGenerator.Biome.SPACE, "a Paçoca não está na pista do espaço")
+
+
+## Vai até o fim da fase secreta e volta ao mesmo ponto da cidade, com o prêmio.
+func test_space_and_back() -> void:
+	await _start_game_at(1650.0)
+	var player := _player()
+	await _hit_portal()
+	var city_distance: float = _state.distance
+	var segment: Node = player.segment
+	var spot: float = player.distance_on_segment
+	var city_spot: float = player._city_distance
+	check(spot < 2.0, "a fase secreta não começou do começo")
+	check(not _save.owns(ShopCatalog.ASTRONAUT_HELMET), "o capacete já estava desbloqueado")
+	var widest := 0.0
+	for i in 60 * 120:
+		if not _state.in_space:
+			break
+		_state.activate_boost()
+		check(absf(player.distance_on_segment - _state.space_distance) < 1.5, "a Paçoca e a distância do espaço se separaram")
+		widest = maxf(widest, player.global_basis.y.angle_to(Vector3.UP))
+		await physics_frame
+	check(widest > PI * 0.95, "a pista não ficou de cabeça para baixo")
+	check(not _state.in_space, "a fase secreta não acabou")
+	check(_save.owns(ShopCatalog.ASTRONAUT_HELMET) and _save.accessory == ShopCatalog.ASTRONAUT_HELMET, "faltou o capacete de astronauta")
+	check(_state.biome == PatternGenerator.Biome.CITY, "não voltou para o centro")
+	check(player.segment == segment and is_equal_approx(player.distance_on_segment, city_spot), "voltou em outro ponto da cidade")
+	check(is_equal_approx(_state.distance, city_distance), "a distância da corrida mudou no espaço")
+	check(_state.lives.left == Lives.MAX_LIVES, "a fase secreta mexeu nas vidas")
+	await _frames(int(_state.SPACE_RETURN_DELAY * 60.0) + 10)
+	check(_state.state == _state.State.RUNNING, "a corrida não continuou depois do espaço")
+	check(_state.distance > city_distance, "a Paçoca não saiu do lugar depois do espaço")
+	check(current_scene.get_node_or_null("SpaceTrack") == null, "a pista do espaço ficou para trás")
+	check(not _state.enter_space(), "deu para entrar duas vezes na mesma corrida")
+
+
+## Bater no espaço só volta para a cidade: não gasta vida nem dá o capacete.
+func test_space_failure_costs_no_life() -> void:
+	_save.reset_progress()
+	await _start_game_at(1650.0)
+	await _hit_portal()
+	_player()._die("crash")
+	check(_state.state == _state.State.RESPAWNING, "bater no espaço não parou a corrida")
+	await _frames(int((_state.RESPAWN_DELAY + _state.SPACE_RETURN_DELAY) * 60.0) + 15)
+	check(_state.state == _state.State.RUNNING and not _state.in_space, "não voltou para a cidade depois de bater no espaço")
+	check(_player().mode != _player().Mode.DEAD, "a Paçoca voltou caída")
+	check(_state.lives.left == Lives.MAX_LIVES, "bater no espaço gastou uma vida")
+	check(not _save.owns(ShopCatalog.ASTRONAUT_HELMET), "ganhou o capacete sem terminar")
+
+
+## Sem pular, ela cai no primeiro vão da pista inteira; pulando na hora, passa.
+func test_space_fall() -> void:
+	for jump: bool in [false, true]:
+		await _start_game_at(1650.0)
+		await _hit_portal()
+		var player := _player()
+		var path: SpacePath = player._space.path
+		var gap: SpacePath.Row
+		for row in path.rows:
+			if row.kind == SpacePath.RowKind.GAP:
+				gap = row
+				break
+		path.rows.assign([gap])
+		for obstacle in get_nodes_in_group("obstacles"):
+			if player._space.is_ancestor_of(obstacle):
+				obstacle.queue_free()
+		await _frames(1)
+		player.distance_on_segment = gap.s - 5.0
+		_state.space_distance = gap.s - 5.0
+		while player.distance_on_segment < gap.s - 1.0:
+			await physics_frame
+		if jump:
+			player._jump()
+		await _frames(90)
+		if jump:
+			check(_state.state == _state.State.RUNNING and _state.in_space, "caiu no vão mesmo pulando")
+		else:
+			check(_state.last_end_reason == "space", "atravessou o vão sem pular")
+
+
+## Um jogador automático, sem nenhum item, termina a fase nas velocidades mais
+## baixa e mais alta: nenhum sorteio deixa a pista impossível.
+func test_space_can_be_finished() -> void:
+	for speed: float in [_state.START_SPEED, _state.MAX_SPEED, _state.MAX_SPEED, _state.MAX_SPEED]:
+		await _start_game_at(1650.0)
+		await _hit_portal()
+		var player := _player()
+		var path: SpacePath = player._space.path
+		var next := 0
+		var acted := false
+		while _state.in_space and _state.state == _state.State.RUNNING:
+			_state.speed = speed
+			var s: float = player.distance_on_segment
+			while next < path.rows.size() and s > path.rows[next].s + path.rows[next].length + 0.7:
+				next += 1
+				acted = false
+			if next < path.rows.size():
+				var row := path.rows[next]
+				if row.lanes.has(false):
+					var free := row.lanes.find(false)
+					if player.lane != free:
+						player._steer(signi(free - player.lane))
+				elif not acted and s > row.s + row.length / 2.0 - speed * 0.28:
+					acted = true
+					if row.kind == SpacePath.RowKind.LASER_HIGH:
+						player._slide()
+					else:
+						player._jump()
+			await physics_frame
+		check(not _state.in_space and _state.last_end_reason == "", "a %.0f m/s a fase parou em %.0f m (%s)" % [speed, _state.space_distance, _state.last_end_reason])
 
 
 ## Botão Voltar do Android: pausa a corrida e fecha a loja, sem sair do jogo.
