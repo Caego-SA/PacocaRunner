@@ -16,6 +16,7 @@ const STRAW_HAT := &"straw_hat"
 const FLOWER_CROWN := &"flower_crown"
 const PARTY_HAT := &"party_hat"
 const BOW := &"bow"
+const WITCH_HAT := &"witch_hat"
 
 ## Segundos a mais por nível das melhorias de duração.
 const MAGNET_STEP := 2.0
@@ -28,7 +29,7 @@ const MAX_ITEM_STOCK := 9
 const ORDER: Array[StringName] = [
 	MAGNET_UPGRADE, CARROT_UPGRADE, COIN_UPGRADE,
 	SHIELD_ITEM, TURBO_START_ITEM,
-	SUNGLASSES, BOW, PARTY_HAT, STRAW_HAT, FLOWER_CROWN,
+	SUNGLASSES, BOW, PARTY_HAT, STRAW_HAT, FLOWER_CROWN, WITCH_HAT,
 ]
 
 ## id: [tipo, nome, descrição, preço (ou preços por nível)]
@@ -40,9 +41,10 @@ const ENTRIES := {
 	TURBO_START_ITEM: [Kind.ITEM, "Largada turbo", "Começa a corrida com a cenoura ligada", 150],
 	SUNGLASSES: [Kind.ACCESSORY, "Óculos escuros", "Estilo de praia", 300],
 	BOW: [Kind.ACCESSORY, "Laço", "Laço rosa na cabeça", 300],
-	PARTY_HAT: [Kind.ACCESSORY, "Chapéu de festa", "Cone listrado com pompom", 450],
+	PARTY_HAT: [Kind.ACCESSORY, "Chapéu de festa", "Listras em espiral e pompom", 450],
 	STRAW_HAT: [Kind.ACCESSORY, "Chapéu de palha", "Para a trilha da cachoeira", 600],
 	FLOWER_CROWN: [Kind.ACCESSORY, "Coroa de flores", "Hortênsias do calçadão", 800],
+	WITCH_HAT: [Kind.ACCESSORY, "Chapéu de bruxa", "Ponta torta e estrela dourada", 1000],
 }
 
 

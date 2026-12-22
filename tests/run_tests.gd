@@ -34,6 +34,7 @@ func _init() -> void:
 	test_special_rows()
 	test_special_spacing()
 	test_shop_prices()
+	test_accessory_meshes()
 	test_album_pages()
 	test_lives()
 	print("%d verificações, %d falhas" % [_checks, _failures])
@@ -380,3 +381,20 @@ func test_lives() -> void:
 	check(lives.left == Lives.MAX_LIVES, "corrida nova deveria encher as vidas")
 	check(is_equal_approx(Lives.respawn_distance(500.0), 500.0 - Lives.RESPAWN_BACK), "volta errada depois de perder vida")
 	check(Lives.respawn_distance(Lives.RESPAWN_BACK * 0.5) == 0.0, "volta não pode passar da largada")
+
+
+## Todo adereço da loja tem uma malha própria, leve e no lugar da cabeça.
+func test_accessory_meshes() -> void:
+	const MAX_TRIANGLES := 8000
+	var head := AABB(Vector3(-0.45, 0.75, -0.9), Vector3(0.9, 1.0, 0.8))
+	for id in ShopCatalog.ORDER:
+		if ShopCatalog.kind_of(id) != ShopCatalog.Kind.ACCESSORY:
+			continue
+		var mesh := Headwear.mesh(id)
+		check(mesh != null and mesh.get_surface_count() == 1, "adereço sem malha: %s" % id)
+		if mesh == null:
+			continue
+		var triangles := mesh.get_faces().size() / 3
+		check(triangles <= MAX_TRIANGLES, "adereço %s pesado: %d triângulos" % [id, triangles])
+		check(head.encloses(mesh.get_aabb()), "adereço %s fora da cabeça: %s" % [id, mesh.get_aabb()])
+	check(Headwear.mesh(ShopCatalog.SHIELD_ITEM) == null, "item que não é adereço não deveria ter malha")
