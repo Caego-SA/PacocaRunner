@@ -4,6 +4,8 @@ extends Node3D
 ## sobe e desce rampas e pode cair nos buracos.
 ## Com o super giro da maçã, cada toque faz uma cambalhota rápida para frente
 ## que destrói o obstáculo em que ela encostar.
+## Na fase secreta ela corre por uma SpaceTrack, que sobe, desce e torce: a
+## altura (_world_y) passa a ser contada a partir do piso, na direção do piso.
 ## A hitbox detecta obstáculos, biscoitos e o ímã; com o ímã ligado, o
 ## campo do ímã puxa os biscoitos próximos.
 
@@ -51,6 +53,10 @@ const ZIPLINE_GRIP := TrackSegment.ZIPLINE_HANG
 const ZIPLINE_POSE := 0.35
 ## Na tirolesa a câmera sobe um pouco, para o cabo não passar rente a ela.
 const ZIPLINE_CAMERA_LIFT := 1.4
+## Anel de luz no piso, embaixo dela, na fase secreta (lá não tem sombra).
+const HOVER_SIZE := 1.35
+const HOVER_COLOR := Color(0.35, 0.95, 1.0, 0.7)
+const HOVER_LIFT := 0.06
 
 var segment: TrackSegment
 var distance_on_segment := 0.0
@@ -84,6 +90,11 @@ var _accessory_mount: Node3D
 var _boat: Node3D
 var _pulley: Node3D
 var _riding: StringName = &""
+## Pista da fase secreta, enquanto ela está lá, e o ponto da cidade para voltar.
+var _space: SpaceTrack
+var _city_distance := 0.0
+var _city_lane := 1
+var _hover: MeshInstance3D
 
 
 func _ready() -> void:
@@ -102,6 +113,8 @@ func _ready() -> void:
 	for prop in [_boat, _pulley]:
 		prop.hide()
 		add_child(prop)
+	_hover = _build_hover()
+	add_child(_hover)
 
 
 ## Coloca a Paçoca num segmento, alguns metros depois do começo.
@@ -114,6 +127,73 @@ func start_on(first: TrackSegment, start_distance: float = 0.0) -> void:
 	_yaw = first.global_rotation.y + first.path_yaw(start_distance)
 	_apply_transform()
 	segment_entered.emit(segment)
+
+
+## Passa para a pista do espaço. O segmento da cidade fica guardado.
+func enter_space(track: SpaceTrack) -> void:
+	_city_distance = distance_on_segment
+	_city_lane = lane
+	_space = track
+	_place(0.0, 1)
+
+
+## Volta ao ponto da cidade em que estava quando acertou a caçamba.
+func leave_space() -> void:
+	_space = null
+	_place(_city_distance, _city_lane)
+	_play(ANIM_IDLE)
+
+
+func is_in_space() -> bool:
+	return _space != null
+
+
+## Põe a Paçoca de pé na pista atual, correndo, sem nada pela metade.
+func _place(distance: float, new_lane: int) -> void:
+	_rolling = false
+	_reset_visual()
+	_set_slide_hitbox(false)
+	mode = Mode.RUNNING
+	distance_on_segment = distance
+	lane = new_lane
+	_previous_lane = lane
+	lateral = PatternGenerator.lane_x(lane)
+	_lean = 0.0
+	_vertical_speed = 0.0
+	_slide_after_landing = false
+	_turn_queued = false
+	_gliding = false
+	_over_canal = false
+	_hover.visible = _space != null
+	if _space:
+		_world_y = 0.0
+	else:
+		_world_y = segment.ground_world_y(distance, lateral)
+		_yaw = segment.global_rotation.y + segment.path_yaw(distance)
+		_roll = segment.path_roll(distance)
+	_apply_transform()
+	_play(ANIM_RUN)
+
+
+## Ponto e orientação do piso embaixo da Paçoca, na fase secreta (câmera).
+func space_ground() -> Transform3D:
+	return _space.global_transform * _space.path.frame(distance_on_segment, lateral)
+
+
+func _build_hover() -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * HOVER_SIZE
+	quad.orientation = PlaneMesh.FACE_Y
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/glow_disc.gdshader")
+	material.set_shader_parameter("color", HOVER_COLOR)
+	material.set_shader_parameter("ring", 0.6)
+	var hover := MeshInstance3D.new()
+	hover.mesh = quad
+	hover.material_override = material
+	hover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hover.hide()
+	return hover
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -149,6 +229,10 @@ func _physics_process(delta: float) -> void:
 	_update_vertical(delta)
 	if mode == Mode.DEAD:
 		return
+	if _space:
+		_update_roll()
+		_apply_transform()
+		return
 	_update_ride()
 	_update_roll()
 	var target_yaw := segment.global_rotation.y + segment.path_yaw(distance_on_segment)
@@ -160,6 +244,11 @@ func _physics_process(delta: float) -> void:
 ## Passa para o próximo segmento quando chega ao fim do atual.
 ## Devolve false se a Paçoca bateu na casa do fundo da curva.
 func _advance_segment() -> bool:
+	if _space:
+		if distance_on_segment >= SpacePath.LENGTH:
+			GameState.finish_space()
+			return false
+		return true
 	if segment.is_corner():
 		# com a cenoura a Paçoca vira sozinha
 		var boosting := GameState.is_boost_active()
@@ -178,12 +267,13 @@ func _advance_segment() -> bool:
 
 
 func _update_vertical(delta: float) -> void:
-	var ground := segment.ground_world_y(distance_on_segment, lateral)
+	var ground := _ground_height()
+	var base := 0.0 if _space else segment.global_position.y
 	var over_canal := is_nan(ground)
 	_gliding = over_canal and (GameState.is_boost_active() or _gliding)
 	if _gliding:
 		# com a cenoura a Paçoca passa voando por cima do canal
-		ground = segment.global_position.y
+		ground = base
 	match mode:
 		Mode.RUNNING, Mode.SLIDING:
 			if is_nan(ground):
@@ -201,18 +291,30 @@ func _update_vertical(delta: float) -> void:
 			_vertical_speed -= GRAVITY * delta
 			_world_y += _vertical_speed * delta
 			if is_nan(ground):
-				if _world_y < segment.global_position.y - FALL_DEATH_DEPTH:
-					_die("fall")
+				if _world_y < base - FALL_DEATH_DEPTH:
+					_die("space" if _space else "fall")
 			elif _world_y <= ground:
 				# o degrau só mata na borda do canal: na rampa é só pousar
 				if _over_canal and ground - _world_y > EDGE_TOLERANCE:
-					_die("fall")
+					_die("space" if _space else "fall")
 				else:
 					_land(ground)
 	_over_canal = over_canal
 
 
+## Altura do piso embaixo dela, ou NAN em cima de um buraco: no mundo, na
+## cidade; a partir do próprio piso, no espaço.
+func _ground_height() -> float:
+	if _space:
+		return NAN if _space.path.is_missing(distance_on_segment, lateral) else 0.0
+	return segment.ground_world_y(distance_on_segment, lateral)
+
+
 func _apply_transform() -> void:
+	if _space:
+		global_transform = space_ground().translated_local(Vector3(0.0, _world_y, 0.0))
+		_hover.position.y = HOVER_LIFT - _world_y
+		return
 	var point := segment.path_point(distance_on_segment, lateral)
 	global_position = Vector3(point.x, _world_y, point.z)
 	rotation = Vector3(0.0, _yaw, _roll)
@@ -232,7 +334,7 @@ func _steer(direction: int) -> void:
 
 
 func _can_turn(direction: int) -> bool:
-	return segment.is_corner() and segment.turn == direction and not _turn_queued \
+	return _space == null and segment.is_corner() and segment.turn == direction and not _turn_queued \
 		and distance_on_segment >= segment.length - TURN_EARLY
 
 
@@ -308,7 +410,10 @@ func _set_slide_hitbox(sliding: bool) -> void:
 func _on_area_entered(area: Area3D) -> void:
 	if mode == Mode.DEAD:
 		return
-	if GameState.is_boost_active() and (area.is_in_group("obstacles") or area.is_in_group("gates")):
+	if area.is_in_group("obstacles") and area.get("is_portal") and GameState.enter_space():
+		# a caçamba do portal: a Game.tscn leva a Paçoca para o espaço
+		area.smash()
+	elif GameState.is_boost_active() and (area.is_in_group("obstacles") or area.is_in_group("gates")):
 		_boost_through(area)
 	elif _rolling and area.is_in_group("obstacles"):
 		# a cambalhota do super giro destrói o obstáculo (o buraco ela passa rolando)

@@ -187,6 +187,8 @@ var next: TrackSegment = null
 var _props: Dictionary = {}
 ## Sem obstáculos, só biscoitos (a reta logo depois de uma curva fechada).
 var obstacle_free := false
+## Uma das caçambas deste trecho leva o portal da fase secreta.
+var has_portal := false
 ## Segmentos anteriores próximos: o cenário deste não pode cair na rua deles.
 var neighbors: Array[TrackSegment] = []
 ## Pontos do meio das ruas vizinhas (locais), onde não pode ter cenário.
@@ -906,9 +908,12 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 	for i in row_count:
 		var s := (first + last) / 2.0 if row_count == 1 else first + i * minf(ROW_SPACING, last - first)
 		var row := generator.make_row(difficulty, not is_curve())
+		var portal_lane := generator.place_portal(row) if has_portal and i == 0 else -1
 		for lane in PatternGenerator.LANES:
 			if row[lane] != PatternGenerator.Obstacle.NONE:
-				_spawn_obstacle(row[lane], lane, s)
+				var obstacle := _spawn_obstacle(row[lane], lane, s)
+				if lane == portal_lane:
+					obstacle.add_portal()
 		var coin_lane := generator.free_lane(row)
 		if place_magnet and coin_lane >= 0:
 			# o ímã fica na faixa livre da primeira fileira, no lugar dos biscoitos
@@ -931,6 +936,14 @@ func start_carts() -> void:
 	for item in _items.get_children():
 		if item.is_in_group("obstacles"):
 			item.start_cart()
+
+
+## Tira os obstáculos a menos de `radius` metros de `point` (a Paçoca voltando
+## do espaço não pode cair em cima de um).
+func clear_obstacles(point: Vector3, radius: float) -> void:
+	for item in _items.get_children():
+		if item.is_in_group("obstacles") and item.global_position.distance_to(point) < radius:
+			item.queue_free()
 
 
 ## Fileiras do trecho especial: caixotes boiando no canal ou colmeias
@@ -962,11 +975,12 @@ func _build_gates() -> void:
 		gate.setup(challenge, lane)
 
 
-func _spawn_obstacle(obstacle_kind: int, lane: int, s: float) -> void:
+func _spawn_obstacle(obstacle_kind: int, lane: int, s: float) -> Area3D:
 	var obstacle := OBSTACLE_SCENE.instantiate()
 	_items.add_child(obstacle)
 	obstacle.transform = _item_transform(s, lane)
 	obstacle.setup(obstacle_kind, lane, biome, ride())
+	return obstacle
 
 
 func _spawn_coin_line(lane: int, center_s: float) -> void:

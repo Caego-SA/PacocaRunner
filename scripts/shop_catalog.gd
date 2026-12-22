@@ -17,6 +17,10 @@ const FLOWER_CROWN := &"flower_crown"
 const PARTY_HAT := &"party_hat"
 const BOW := &"bow"
 const WITCH_HAT := &"witch_hat"
+const ASTRONAUT_HELMET := &"astronaut_helmet"
+
+## Preço dos adereços que não se compram: só se ganham (fase secreta).
+const NOT_FOR_SALE := -1
 
 ## Segundos a mais por nível das melhorias de duração.
 const MAGNET_STEP := 2.0
@@ -29,7 +33,7 @@ const MAX_ITEM_STOCK := 9
 const ORDER: Array[StringName] = [
 	MAGNET_UPGRADE, CARROT_UPGRADE, COIN_UPGRADE,
 	SHIELD_ITEM, TURBO_START_ITEM,
-	SUNGLASSES, BOW, PARTY_HAT, STRAW_HAT, FLOWER_CROWN, WITCH_HAT,
+	SUNGLASSES, BOW, PARTY_HAT, STRAW_HAT, FLOWER_CROWN, WITCH_HAT, ASTRONAUT_HELMET,
 ]
 
 ## id: [tipo, nome, descrição, preço (ou preços por nível)]
@@ -45,6 +49,7 @@ const ENTRIES := {
 	STRAW_HAT: [Kind.ACCESSORY, "Chapéu de palha", "Para a trilha da cachoeira", 600],
 	FLOWER_CROWN: [Kind.ACCESSORY, "Coroa de flores", "Hortênsias do calçadão", 800],
 	WITCH_HAT: [Kind.ACCESSORY, "Chapéu de bruxa", "Ponta torta e estrela dourada", 1000],
+	ASTRONAUT_HELMET: [Kind.ACCESSORY, "Capacete de astronauta", "Prêmio da fase secreta no espaço", NOT_FOR_SALE],
 }
 
 
@@ -58,6 +63,11 @@ static func title(id: StringName) -> String:
 
 static func description(id: StringName) -> String:
 	return ENTRIES[id][2]
+
+
+## Adereço que não está à venda: precisa ser desbloqueado no jogo.
+static func is_secret(id: StringName) -> bool:
+	return kind_of(id) == Kind.ACCESSORY and int(ENTRIES[id][3]) == NOT_FOR_SALE
 
 
 ## Nível máximo de uma melhoria (0 para o resto).

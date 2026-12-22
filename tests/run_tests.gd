@@ -36,6 +36,10 @@ func _init() -> void:
 	test_special_spacing()
 	test_shop_prices()
 	test_accessory_meshes()
+	test_portal_row()
+	test_space_path_shape()
+	test_space_path_rows()
+	test_space_gaps_are_jumpable()
 	test_rocks_touch_the_ground()
 	test_album_pages()
 	test_lives()
@@ -339,7 +343,7 @@ func test_special_spacing() -> void:
 func test_shop_prices() -> void:
 	for id in ShopCatalog.ORDER:
 		check(ShopCatalog.ENTRIES.has(id), "item da loja sem cadastro: %s" % id)
-		check(ShopCatalog.price(id) > 0, "preço inicial inválido: %s" % id)
+		check(ShopCatalog.price(id) > 0 or ShopCatalog.is_secret(id), "preço inicial inválido: %s" % id)
 		if ShopCatalog.kind_of(id) == ShopCatalog.Kind.UPGRADE:
 			var top := ShopCatalog.max_level(id)
 			var last := 0
@@ -400,6 +404,77 @@ func test_accessory_meshes() -> void:
 		check(triangles <= MAX_TRIANGLES, "adereço %s pesado: %d triângulos" % [id, triangles])
 		check(head.encloses(mesh.get_aabb()), "adereço %s fora da cabeça: %s" % [id, mesh.get_aabb()])
 	check(Headwear.mesh(ShopCatalog.SHIELD_ITEM) == null, "item que não é adereço não deveria ter malha")
+
+
+## A caçamba do portal sempre existe na fileira e nunca fecha a passagem.
+func test_portal_row() -> void:
+	for seed_value in range(1, 41):
+		var gen := Generator.new(seed_value)
+		for i in 50:
+			var row := gen.make_row(1.0)
+			var lane := gen.place_portal(row)
+			check(lane >= 0 and row[lane] == Generator.Obstacle.BLOCK, "portal sem caçamba em %s" % [row])
+			check(Generator.is_passable(row), "portal fechou a passagem em %s" % [row])
+		var spot := gen.pick_portal_distance(0.0)
+		check(Generator.biome_at(spot) == Generator.Biome.CITY, "portal fora do centro (%.0f m)" % spot)
+		check(gen.pick_portal_distance(Generator.RAIN_DISTANCE) == INF, "portal depois do centro")
+
+
+## Curvas suaves para os dois lados e inclinadas para dentro, subida, descida,
+## duas voltas completas, e nenhuma quina entre os trechos.
+func test_space_path_shape() -> void:
+	const STEP := 0.5
+	const MAX_TURN := deg_to_rad(4.0) ## giro por passo: a torção é o mais rápido
+	for seed_value in range(1, 31):
+		var path := SpacePath.new(seed_value)
+		var total := 0.0
+		for section in path.sections:
+			total += SpacePath.section_length(section)
+		check(is_equal_approx(total, SpacePath.LENGTH), "a fase secreta tem %.0f m" % total)
+		for section: int in SpacePath.MIDDLE:
+			check(path.sections.count(section) == SpacePath.MIDDLE.count(section), "falta um trecho %d" % section)
+		var twist := 0.0
+		var s := -10.0
+		while s < SpacePath.LENGTH + 10.0:
+			var a := path.frame(s)
+			var b := path.frame(s + STEP)
+			check(absf(a.origin.distance_to(b.origin) - STEP) < 0.01, "a pista pula em %.1f m" % s)
+			check(a.basis.get_rotation_quaternion().angle_to(b.basis.get_rotation_quaternion()) < MAX_TURN, "quina na pista em %.1f m" % s)
+			var turn := wrapf(path.angles(s + STEP).y - path.angles(s).y, -PI, PI)
+			if absf(turn) > 0.001:
+				check(path.angles(s + STEP / 2.0).z * turn > 0.0, "curva inclinada para fora em %.1f m" % s)
+			if SpacePath.is_twist(path.section_at(s)) and SpacePath.is_twist(path.section_at(s + STEP)):
+				twist += absf(path.angles(s + STEP).z - path.angles(s).z)
+			s += STEP
+		check(absf(twist - 2.0 * TAU) < 0.05, "a pista torceu %.2f voltas" % (twist / TAU))
+
+
+## Todo tipo de desafio aparece, com faixa livre e espaço para reagir.
+func test_space_path_rows() -> void:
+	for seed_value in range(1, 61):
+		var path := SpacePath.new(seed_value)
+		var kinds := {}
+		var end := 0.0
+		for row in path.rows:
+			kinds[row.kind] = true
+			check(row.s - end >= SpacePath.ROW_SPACING_END, "desafios grudados em %.0f m" % row.s)
+			end = row.s + row.length
+			var by_lane: bool = row.kind == SpacePath.RowKind.METEOR or row.kind == SpacePath.RowKind.GAP_LANES
+			check(not by_lane or (row.lanes.has(false) and row.lanes.has(true)), "desafio sem faixa livre em %.0f m" % row.s)
+			if row.is_gap():
+				var middle := row.s + row.length / 2.0
+				for lane in Generator.LANES:
+					check(path.is_missing(middle, Generator.lane_x(lane)) == row.lanes[lane], "vão na faixa errada em %.0f m" % row.s)
+				check(not SpacePath.is_twist(path.section_at(row.s)), "vão onde a pista torce")
+		check(end <= SpacePath.LENGTH - 30.0, "desafio em cima do portal de saída")
+		check(kinds.size() == SpacePath.RowKind.size(), "fase com só %d tipos de desafio" % kinds.size())
+
+
+## O pulo atravessa o vão inteiro mesmo na velocidade mais baixa, com folga.
+func test_space_gaps_are_jumpable() -> void:
+	const START_SPEED := 10.0 ## GameState.START_SPEED
+	const JUMP_TIME := 2.0 * 7.0 / 25.0 ## Player: 2 * JUMP_VELOCITY / GRAVITY
+	check(START_SPEED * JUMP_TIME > SpacePath.GAP_LENGTH + 0.8, "vão grande demais para o pulo")
 
 
 ## Cada pedra (parte solta da malha) precisa ter a base no chão, sem flutuar.

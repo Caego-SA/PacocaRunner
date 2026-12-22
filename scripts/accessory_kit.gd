@@ -4,6 +4,7 @@ extends RefCounted
 ## formas ficam no Headwear; a Paçoca prende o resultado no osso da cabeça), o
 ## barquinho e a roldana dos trechos especiais e as miniaturas dos itens.
 
+const GLASS_SHADER := preload("res://shaders/glass.gdshader")
 const TOON := preload("res://materials/toon_carrot.tres")
 ## Onde a cenoura fica na miniatura da largada turbo, ao lado da bandeira.
 const START_FLAG_CARROT := Vector3(0.32, 0.25, 0.1)
@@ -27,7 +28,26 @@ static func build(id: StringName) -> Node3D:
 	var mesh := Headwear.mesh(id)
 	if mesh != null:
 		add_mesh(root, mesh, Color.WHITE, Vector3.ZERO).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if id == ShopCatalog.ASTRONAUT_HELMET:
+		root.add_child(_helmet_glass())
 	return root
+
+
+## Bolha de vidro do capacete de astronauta (o resto dele está no Headwear).
+static func _helmet_glass() -> MeshInstance3D:
+	var bubble := SphereMesh.new()
+	bubble.radius = Headwear.HELMET_RADIUS
+	bubble.height = Headwear.HELMET_RADIUS * 2.0
+	bubble.radial_segments = 32
+	bubble.rings = 16
+	var glass := ShaderMaterial.new()
+	glass.shader = GLASS_SHADER
+	var instance := MeshInstance3D.new()
+	instance.mesh = bubble
+	instance.material_override = glass
+	instance.position = Headwear.HELMET_CENTER
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return instance
 
 
 static func material(color: Color) -> Material:
