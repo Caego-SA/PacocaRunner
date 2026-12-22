@@ -25,7 +25,7 @@ scripts/         um .gd por cena, mais classes sem nó: PatternGenerator, WordBa
 shaders/         toon.gdshader (cartoon pintado: rampa suave, sombra lilás, padrões procedurais; corpo em toon.gdshaderinc), toon_far.gdshader (o mesmo toon para a serra do fundo, com névoa própria mais leve), waterfall.gdshader (água da cachoeira), speed_lines.gdshader (riscos de velocidade do turbo), rain.gdshader (chuva na tela)
 materials/       materiais .tres que usam os shaders
 assets/          models (.glb), audio, textures, fonts
-tests/           testes de lógica pura (run_tests.gd, sem dependências)
+tests/           testes de lógica pura (run_tests.gd, sem dependências) e com a cena do jogo rodando (run_scene_tests.gd)
 tools/blender/   scripts que geram modelos (build_pacoca.py → pacoca.glb, build_scenery.py → scenery.glb, com as peças dos três cenários)
 tools/icons/     render_icons.gd → ícone do jogo e do Android (assets/icons/)
 tools/audio/     build_sounds.py → efeitos (assets/audio/sfx/*.wav) música (assets/audio/music/corrida.ogg) e chuva (assets/audio/ambience/chuva.ogg) por síntese
@@ -62,6 +62,7 @@ Siga a direção de arte aprovada (link acima). Em resumo:
 godot --headless --import                      # importa os assets
 godot --headless --quit-after 60               # roda o jogo por 60 frames e mostra erros
 godot --headless -s tests/run_tests.gd         # testes de lógica (sai com código 1 se falhar)
+godot --headless --fixed-fps 60 -s tests/run_scene_tests.gd  # testes com a cena do jogo (pista, vidas, desafio, toque)
 godot --headless --export-release "Web"        # também "Linux" e "Windows"
 godot --headless --export-debug "Android" build/android/PacocaAdventure.apk  # APK de teste (precisa do Android SDK, JDK 17 e chave de teste)
 ```

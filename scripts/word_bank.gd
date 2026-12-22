@@ -59,7 +59,7 @@ const WORDS := [
 	["_eleia", "g", "j", "r"],
 	["ti_ela", "g", "j", "r"],
 	["_anela", "j", "g", "z"],
-	["lo_a", "j", "g", "s"],
+	["lo_a", "j", "z", "s"],
 	["ca_u", "j", "g", "r"],
 	["_acaré", "j", "g", "r"],
 	["an_o", "j", "g", "s"],
