@@ -29,6 +29,8 @@ func _run() -> void:
 	_save.reset_progress()
 	await test_long_run()
 	await test_challenge_after_respawn()
+	await test_crash_in_the_air_lands()
+	await test_pit_shows_the_head()
 	await test_rain_stops_on_restart()
 	await test_coins_after_the_end()
 	await test_lost_touch()
@@ -168,6 +170,40 @@ func test_challenge_after_respawn() -> void:
 	_state.challenge_shown.disconnect(on_shown)
 	_state.challenge_answered.disconnect(on_answered)
 	check(missing[0] == 0, "%d portões sem mostrar a palavra depois de perder uma vida" % missing[0])
+
+
+## Bateu no meio do pulo: cai sentada no chão, sem ficar flutuando, um pouco para
+## trás do obstáculo e virada para a câmera.
+func test_crash_in_the_air_lands() -> void:
+	await _start_game()
+	await _frames(60)
+	var player := _player()
+	player._jump()
+	await _frames(14)
+	check(player.mode == player.Mode.AIR and player._world_y > 0.5, "a Paçoca não estava no ar")
+	var before: Vector3 = player._visual.global_position
+	player._die("crash")
+	check(player._visual.global_position.distance_to(before) < 0.01, "a Paçoca deu um salto na hora da batida")
+	await _frames(int(player.KNOCK_TIME * 60.0) + 5)
+	var after: Vector3 = player._visual.global_position
+	var ground: float = player.segment.ground_world_y(player.distance_on_segment, player.lateral)
+	check(absf(after.y - ground) < 0.02, "a Paçoca ficou a %.2f m do chão depois de bater" % (after.y - ground))
+	check(player._visual.position.z > player.KNOCK_BACK * 0.9, "a Paçoca não foi para trás ao bater")
+	check((player._visual.basis * Vector3.FORWARD).z > 0.8, "a Paçoca não virou para a câmera")
+	await _frames(30)
+	check(player._animation.current_animation == player.ANIM_DAZED, "a Paçoca não ficou tonta depois de bater")
+
+
+## Caiu num buraco: some e depois aparece com a cabeça para fora, no meio dele.
+func test_pit_shows_the_head() -> void:
+	await _start_game()
+	await _frames(60)
+	var player := _player()
+	var pit: Vector3 = player.to_global(Vector3(0.0, 0.0, -1.0))
+	player._fall_into_pit(pit)
+	await _frames(int((player.PIT_FALL_TIME + player.PIT_PEEK_TIME) * 60.0) + 5)
+	var expected: Vector3 = pit + Vector3.UP * player.PIT_PEEK_DEPTH
+	check(player._visual.global_position.distance_to(expected) < 0.05, "a Paçoca não apareceu no meio do buraco")
 
 
 ## Morreu na chuva e recomeçou: o calçadão com sol não pode ter barulho de chuva.
@@ -359,6 +395,7 @@ func test_space_failure_costs_no_life() -> void:
 	await _frames(int((_state.RESPAWN_DELAY + _state.SPACE_RETURN_DELAY) * 60.0) + 15)
 	check(_state.state == _state.State.RUNNING and not _state.in_space, "não voltou para a cidade depois de bater no espaço")
 	check(_player().mode != _player().Mode.DEAD, "a Paçoca voltou caída")
+	check(_player()._visual.transform.is_equal_approx(Transform3D.IDENTITY), "a Paçoca voltou fora do lugar depois de bater")
 	check(_state.lives.left == Lives.MAX_LIVES, "bater no espaço gastou uma vida")
 	check(not _save.owns(ShopCatalog.ASTRONAUT_HELMET), "ganhou o capacete sem terminar")
 
