@@ -37,11 +37,10 @@ const ROLL_SMOOTH := 8.0 ## suavização da inclinação lateral
 const FALL_DEATH_DEPTH := 2.0 ## metros abaixo da rua para contar a queda
 const EDGE_TOLERANCE := 0.4 ## degrau máximo ao pousar na borda do canal
 const SIDE_HIT_MARGIN := 0.5 ## distância lateral que separa raspão de batida de frente
-## Batida: um pulinho para trás, virando para a câmera, e cai sentada e tonta.
+## Batida: um pulinho para trás e cai sentada e tonta, sempre de costas para a câmera.
 const KNOCK_TIME := 0.33 ## o mesmo tempo que a animação leva para encostar no chão
 const KNOCK_BACK := 0.75 ## metros para trás, para não ficar dentro do obstáculo
 const KNOCK_HOP := 0.45 ## altura do pulinho
-const KNOCK_FACING := PI - 0.45 ## quase de frente para a câmera
 const WATER_TOP := 0.1 - TrackSegment.WATER_DEPTH ## topo da água do canal, a partir da rua
 const WATER_SINK := 0.15 ## no canal, senta com a água na barriga
 const BACKDROP := preload("res://scripts/backdrop.gd")
@@ -546,7 +545,7 @@ func _die(reason: String) -> void:
 	_apply_transform()
 	_visual.position = start
 	_crash_tween = create_tween()
-	_crash_tween.tween_method(_knock.bind(start, landing, hop, _facing_camera()), 0.0, 1.0, KNOCK_TIME)
+	_crash_tween.tween_method(_knock.bind(start, landing, hop), 0.0, 1.0, KNOCK_TIME)
 	GameState.end_run(reason)
 
 
@@ -560,8 +559,6 @@ func _fall_into_pit(pit_position: Vector3) -> void:
 	_crash_tween.tween_property(_visual, "position:y", bottom.y, PIT_FALL_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	_crash_tween.parallel().tween_property(_visual, "position:x", bottom.x, PIT_FALL_TIME)
 	_crash_tween.parallel().tween_property(_visual, "position:z", bottom.z, PIT_FALL_TIME)
-	# vira para a câmera lá embaixo, escondida
-	_crash_tween.tween_property(_visual, "rotation:y", _facing_camera(), 0.0)
 	_crash_tween.tween_property(_visual, "position", peek, PIT_PEEK_TIME).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	GameState.end_run("pit")
 
@@ -573,11 +570,6 @@ func _start_crash() -> void:
 	mode = Mode.DEAD
 	_play(ANIM_CRASH)
 	_animation.queue(ANIM_DAZED)
-
-
-## Quase de frente para a câmera, com o corpo virado para o meio da rua.
-func _facing_camera() -> float:
-	return KNOCK_FACING if lateral > 0.0 else -KNOCK_FACING
 
 
 ## Onde ela cai sentada, no espaço da Paçoca: um pouco para trás e no chão,
@@ -599,9 +591,8 @@ func _crash_landing(reason: String) -> Vector3:
 
 
 ## Um instante do pulinho da batida (t de 0 a 1).
-func _knock(t: float, start: Vector3, landing: Vector3, hop: float, facing: float) -> void:
+func _knock(t: float, start: Vector3, landing: Vector3, hop: float) -> void:
 	_visual.position = start.lerp(landing, t) + Vector3.UP * hop * 4.0 * t * (1.0 - t)
-	_visual.rotation = Vector3(0.0, facing * smoothstep(0.0, 1.0, t), 0.0)
 
 
 func _play(animation: StringName) -> void:

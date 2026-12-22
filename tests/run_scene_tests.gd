@@ -173,7 +173,7 @@ func test_challenge_after_respawn() -> void:
 
 
 ## Bateu no meio do pulo: cai sentada no chão, sem ficar flutuando, um pouco para
-## trás do obstáculo e virada para a câmera.
+## trás do obstáculo e ainda de costas para a câmera.
 func test_crash_in_the_air_lands() -> void:
 	await _start_game()
 	await _frames(60)
@@ -189,7 +189,7 @@ func test_crash_in_the_air_lands() -> void:
 	var ground: float = player.segment.ground_world_y(player.distance_on_segment, player.lateral)
 	check(absf(after.y - ground) < 0.02, "a Paçoca ficou a %.2f m do chão depois de bater" % (after.y - ground))
 	check(player._visual.position.z > player.KNOCK_BACK * 0.9, "a Paçoca não foi para trás ao bater")
-	check((player._visual.basis * Vector3.FORWARD).z > 0.8, "a Paçoca não virou para a câmera")
+	check((player._visual.basis * Vector3.FORWARD).z < -0.99, "a Paçoca não ficou de costas para a câmera")
 	await _frames(30)
 	check(player._animation.current_animation == player.ANIM_DAZED, "a Paçoca não ficou tonta depois de bater")
 

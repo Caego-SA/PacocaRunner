@@ -1060,14 +1060,14 @@ def sit(arm, frame, k=1.0, squash=0.0, pitch=0.0, tilt=0.0, turn=0.0, ears=0.0, 
 
 def anim_crash(arm):
     """Batida: susto (olhos arregalados, patas no ar), cai sentada e fica tonta.
-    O jogo dá o pulinho para trás e vira a Paçoca para a câmera (player.gd);
+    O jogo dá o pulinho para trás (player.gd);
     ela encosta no chão no quadro 10."""
     act = new_action(arm, "crash")
     keys = [
         # quadro, sentada, afunda, cabeça (cima, lado), orelhas, patas da frente, pálpebras, língua para fora, bandana
         (0, 0.0, 0.0, -10, 0, 0.0, 0, LID_WIDE, 0.0, 0),
-        (4, 0.55, -0.05, 16, -6, -0.5, 55, LID_WIDE, 0.015, 40),
-        (8, 0.95, -0.02, 8, -4, -0.6, 40, LID_WIDE, 0.02, 45),
+        (4, 0.55, -0.05, 16, -6, 0.25, 55, LID_WIDE, 0.015, 40),
+        (8, 0.95, -0.02, 8, -4, 0.35, 40, LID_WIDE, 0.02, 45),
         (11, 1.0, 0.045, -14, 6, 1.1, 0, -60, 0.035, 0),
         (14, 1.0, -0.015, 6, 12, 0.5, 6, -20, 0.03, 18),
         (18, 1.0, 0.0, *DAZED_START),
