@@ -12,8 +12,9 @@ extends RefCounted
 enum Section { STRAIGHT, CURVE_LEFT, CURVE_RIGHT, CLIMB, DIVE, TWIST_LEFT, TWIST_RIGHT }
 ## METEOR: meteoros vindo de encontro a ela (trocar de faixa). LASER_LOW: pular.
 ## LASER_HIGH: deslizar. GAP: a pista inteira some (pular). GAP_LANES: faltam
-## uma ou duas faixas (ir para a que sobrou).
-enum RowKind { METEOR, LASER_LOW, LASER_HIGH, GAP, GAP_LANES }
+## uma ou duas faixas (ir para a que sobrou). GATES: três portões com as respostas
+## de uma conta de tabuada.
+enum RowKind { METEOR, LASER_LOW, LASER_HIGH, GAP, GAP_LANES, GATES }
 
 const LENGTH := 1000.0 ## metros da entrada até o portal de saída
 const START_LENGTH := 50.0 ## reta livre na chegada
@@ -43,6 +44,9 @@ const GAP_LENGTH := 4.5 ## dá para pular até na velocidade inicial
 const GAP_LANES_LENGTH := 12.0
 ## Passando a esta distância da borda de uma faixa que existe, ela ainda pisa.
 const EDGE_GRACE := 0.35
+## Desafios de tabuada: um depois de cada uma destas distâncias, fora das torções.
+const GATE_DISTANCES: Array[float] = [230.0, 480.0, 730.0]
+const GATE_APPROACH := 20.0 ## metros livres a mais antes dos portões, para pensar
 ## Cada rodada do sorteio usa todos estes, para sempre aparecer um de cada.
 const ROW_BAG: Array[int] = [RowKind.METEOR, RowKind.METEOR, RowKind.GAP, RowKind.GAP_LANES, RowKind.LASER_LOW, RowKind.LASER_HIGH]
 
@@ -225,11 +229,16 @@ func _sample_centers() -> void:
 func _pick_rows() -> void:
 	var bag: Array[int] = []
 	var s := FIRST_ROW
+	var gates := 0
 	while s < LENGTH - LAST_ROW_MARGIN:
 		var row := Row.new()
 		row.s = s
 		var twisting := is_twist(section_at(s)) or is_twist(section_at(s + GAP_LANES_LENGTH))
-		if twisting:
+		if gates < GATE_DISTANCES.size() and s >= GATE_DISTANCES[gates] and not twisting and not is_twist(section_at(s + GATE_APPROACH)):
+			row.kind = RowKind.GATES
+			row.s += GATE_APPROACH
+			gates += 1
+		elif twisting:
 			# de cabeça para baixo já é desafio bastante: só um meteoro
 			row.kind = RowKind.METEOR
 		else:
@@ -238,6 +247,8 @@ func _pick_rows() -> void:
 				_shuffle(bag)
 			row.kind = bag.pop_back()
 		match row.kind:
+			RowKind.GATES:
+				pass # um portão em cada faixa
 			RowKind.GAP:
 				row.length = GAP_LENGTH
 				row.lanes.fill(true)
@@ -253,7 +264,7 @@ func _pick_rows() -> void:
 				for i in count:
 					row.lanes[lanes[i]] = true
 		rows.append(row)
-		s += row.length + lerpf(ROW_SPACING_START, ROW_SPACING_END, s / LENGTH)
+		s = row.s + row.length + lerpf(ROW_SPACING_START, ROW_SPACING_END, s / LENGTH)
 
 
 func _shuffle(values: Array[int]) -> void:
