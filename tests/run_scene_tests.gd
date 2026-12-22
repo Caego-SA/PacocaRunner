@@ -41,6 +41,7 @@ func _run() -> void:
 	await test_space_failure_costs_no_life()
 	await test_space_fall()
 	await test_space_can_be_finished()
+	await test_times_table_gates()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	paused = false
 	print("%d verificações da cena, %d falhas" % [_checks, _failures])
@@ -402,6 +403,11 @@ func test_space_can_be_finished() -> void:
 		var path: SpacePath = player._space.path
 		var next := 0
 		var acted := false
+		var solved := [0]
+		var on_answered := func(challenge: RefCounted, correct: bool) -> void:
+			check(correct and challenge is TimesTable.Question, "resposta certa não abriu o portão")
+			solved[0] += 1
+		_state.challenge_answered.connect(on_answered)
 		while _state.in_space and _state.state == _state.State.RUNNING:
 			_state.speed = speed
 			var s: float = player.distance_on_segment
@@ -412,6 +418,9 @@ func test_space_can_be_finished() -> void:
 				var row := path.rows[next]
 				if row.lanes.has(false):
 					var free := row.lanes.find(false)
+					if row.kind == SpacePath.RowKind.GATES:
+						# só sabe a resposta depois que a conta aparece
+						free = _state.challenge.correct_lane if _state.challenge != null else player.lane
 					if player.lane != free:
 						player._steer(signi(free - player.lane))
 				elif not acted and s > row.s + row.length / 2.0 - speed * 0.28:
@@ -421,7 +430,38 @@ func test_space_can_be_finished() -> void:
 					else:
 						player._jump()
 			await physics_frame
+		_state.challenge_answered.disconnect(on_answered)
+		check(solved[0] == SpacePath.GATE_DISTANCES.size(), "%d contas respondidas na fase" % solved[0])
+		check(_state.words_right == 0, "conta de tabuada contou como palavra")
 		check(not _state.in_space and _state.last_end_reason == "", "a %.0f m/s a fase parou em %.0f m (%s)" % [speed, _state.space_distance, _state.last_end_reason])
+
+
+## Portão errado acaba a fase sem gastar vida, e a palavra da cidade que estava
+## na tela volta do jeito que era.
+func test_times_table_gates() -> void:
+	await _start_game_at(1650.0)
+	var word := WordBank.new().make_challenge(0)
+	_state.show_challenge(word)
+	await _hit_portal()
+	check(_state.challenge == null, "a palavra da cidade foi para o espaço")
+	var player := _player()
+	var gates: SpacePath.Row
+	for row in player._space.path.rows:
+		if row.kind == SpacePath.RowKind.GATES:
+			gates = row
+			break
+	player.distance_on_segment = gates.s - 15.0
+	_state.space_distance = gates.s - 15.0
+	await _frames(3)
+	check(_state.challenge is TimesTable.Question, "a conta não apareceu antes dos portões")
+	player.lane = (_state.challenge.correct_lane + 1) % 3
+	player._previous_lane = player.lane
+	player.lateral = PatternGenerator.lane_x(player.lane)
+	await _frames(120)
+	check(_state.last_end_reason == "wrong", "o portão errado deixou passar")
+	await _frames(int((_state.RESPAWN_DELAY + _state.SPACE_RETURN_DELAY) * 60.0))
+	check(not _state.in_space and _state.lives.left == Lives.MAX_LIVES, "errar a conta gastou uma vida")
+	check(_state.challenge == word, "a palavra da cidade se perdeu no espaço")
 
 
 ## Botão Voltar do Android: pausa a corrida e fecha a loja, sem sair do jogo.

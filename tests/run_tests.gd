@@ -39,6 +39,7 @@ func _init() -> void:
 	test_portal_row()
 	test_space_path_shape()
 	test_space_path_rows()
+	test_times_table()
 	test_space_gaps_are_jumpable()
 	test_rocks_touch_the_ground()
 	test_album_pages()
@@ -467,7 +468,31 @@ func test_space_path_rows() -> void:
 					check(path.is_missing(middle, Generator.lane_x(lane)) == row.lanes[lane], "vão na faixa errada em %.0f m" % row.s)
 				check(not SpacePath.is_twist(path.section_at(row.s)), "vão onde a pista torce")
 		check(end <= SpacePath.LENGTH - 30.0, "desafio em cima do portal de saída")
+		var gates := path.rows.filter(func(row: SpacePath.Row) -> bool: return row.kind == SpacePath.RowKind.GATES)
+		check(gates.size() == SpacePath.GATE_DISTANCES.size(), "fase com %d desafios de tabuada" % gates.size())
+		for row: SpacePath.Row in gates:
+			check(not SpacePath.is_twist(path.section_at(row.s)), "portões onde a pista torce")
 		check(kinds.size() == SpacePath.RowKind.size(), "fase com só %d tipos de desafio" % kinds.size())
+
+
+## Toda conta tem uma resposta certa e duas erradas, e a fase não repete conta.
+func test_times_table() -> void:
+	var table := TimesTable.new()
+	for left in range(TimesTable.MIN_FACTOR, TimesTable.MAX_FACTOR + 1):
+		for right in range(TimesTable.MIN_FACTOR, TimesTable.MAX_FACTOR + 1):
+			for i in 5:
+				var question := table.make_question(left, right)
+				var name := question.full_word()
+				check(question.options.size() == 3 and question.options.count(str(left * right)) == 1, "opções erradas em %s" % name)
+				check(question.options[question.correct_lane] == str(left * right), "portão certo trocado em %s" % name)
+				check(question.options[0] != question.options[1] and question.options[1] != question.options[2] and question.options[0] != question.options[2], "opção repetida em %s" % name)
+				check(question.display().ends_with("?") and question.spoken().ends_with("?"), "a pergunta mostra a resposta: %s" % name)
+	for i in 200:
+		var phase := TimesTable.new()
+		var seen := {}
+		for level in SpacePath.GATE_DISTANCES.size():
+			seen[phase.pick(level).answer] = true
+		check(seen.size() == SpacePath.GATE_DISTANCES.size(), "conta repetida na mesma fase")
 
 
 ## O pulo atravessa o vão inteiro mesmo na velocidade mais baixa, com folga.

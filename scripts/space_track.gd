@@ -1,10 +1,11 @@
 class_name SpaceTrack
 extends Node3D
 ## Pista flutuante da fase secreta: segue um SpacePath e monta os pedaços
-## (piso neon, meteoros, lasers, biscoitos, arcos) à frente da Paçoca,
+## (piso neon, meteoros, lasers, portões de tabuada, biscoitos, arcos) à frente da Paçoca,
 ## apagando os que ficaram para trás. Quem entra e sai dela é a Game.tscn.
 
 const OBSTACLE_SCENE := preload("res://scenes/SpaceObstacle.tscn")
+const GATE_SCENE := preload("res://scenes/Gate.tscn")
 const COIN_SCENE := preload("res://scenes/Coin.tscn")
 const MAT_TRACK := preload("res://materials/neon_track.tres")
 const ROCK_SHADER := preload("res://shaders/space_rock.gdshader")
@@ -25,6 +26,9 @@ const FACE_TOP := 0.0
 const FACE_BOTTOM := 1.0
 const FACE_SIDE := 2.0
 
+## A conta aparece quando faltam estes segundos até os portões.
+const QUESTION_TIME := 6.0
+
 const COINS_PER_LINE := 5
 const COIN_SPACING := 1.8
 const COIN_CHANCE := 0.75
@@ -43,15 +47,33 @@ static var _rock_materials: Dictionary = {}
 
 var _chunks: Dictionary = {} ## número do pedaço -> Node3D
 var _next_chunk := FIRST_CHUNK
+var _questions: Dictionary = {} ## SpacePath.Row dos portões -> TimesTable.Question
+var _unasked: Array[SpacePath.Row] = [] ## portões cuja conta ainda não apareceu
 
 
 func _ready() -> void:
+	var table := TimesTable.new(path.rng)
+	for row in path.rows:
+		if row.kind == SpacePath.RowKind.GATES:
+			_questions[row] = table.pick(_unasked.size())
+			_unasked.append(row)
 	_build_exit_portal()
 	_update_chunks()
 
 
 func _physics_process(_delta: float) -> void:
 	_update_chunks()
+	_ask_next_question()
+
+
+## Mostra a conta dos próximos portões, uma de cada vez.
+func _ask_next_question() -> void:
+	if _unasked.is_empty() or GameState.challenge != null or GameState.state != GameState.State.RUNNING or not GameState.in_space:
+		return
+	var row := _unasked[0]
+	if row.s - GameState.space_distance < GameState.move_speed() * QUESTION_TIME:
+		_unasked.pop_front()
+		GameState.show_challenge(_questions[row])
 
 
 ## Material aceso, sem luz nem sombra: arcos, lasers e bordas.
@@ -199,7 +221,9 @@ func _build_row(chunk: Node3D, row: SpacePath.Row, next_s: float) -> void:
 			kind = PatternGenerator.Obstacle.LOW
 		SpacePath.RowKind.LASER_HIGH:
 			kind = PatternGenerator.Obstacle.HIGH
-	if not row.is_gap():
+	if row.kind == SpacePath.RowKind.GATES:
+		_build_gates(chunk, row)
+	elif not row.is_gap():
 		for lane in PatternGenerator.LANES:
 			if row.lanes[lane]:
 				var obstacle := OBSTACLE_SCENE.instantiate()
@@ -211,6 +235,17 @@ func _build_row(chunk: Node3D, row: SpacePath.Row, next_s: float) -> void:
 	elif path.rng.randf() < COIN_CHANCE:
 		var lane := path.rng.randi_range(0, PatternGenerator.LANES - 1)
 		_build_coins(chunk, lane, (row.s + row.length + next_s) / 2.0)
+
+
+## Três portões de neon, um por faixa, cada um com uma resposta.
+func _build_gates(chunk: Node3D, row: SpacePath.Row) -> void:
+	var group := Node3D.new()
+	chunk.add_child(group)
+	for lane in PatternGenerator.LANES:
+		var gate := GATE_SCENE.instantiate()
+		group.add_child(gate)
+		gate.transform = path.frame(row.s, PatternGenerator.lane_x(lane))
+		gate.setup(_questions[row], lane, true)
 
 
 func _build_coins(chunk: Node3D, lane: int, middle: float) -> void:

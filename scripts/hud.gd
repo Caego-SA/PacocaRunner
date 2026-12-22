@@ -44,6 +44,7 @@ const MSG_RECORDS := "Recorde: %d · Palavras: %d"
 const MSG_DISTANCE := "%d m"
 const MSG_WRONG := "Ops! O certo é %s."
 const HINT_ASK := "Complete a palavra"
+const HINT_SOLVE := "Quanto é?"
 const HINT_RIGHT := "Isso! +%d"
 const HINT_WRONG := "O certo é"
 const COLOR_WORD := Color(1, 1, 1)
@@ -230,7 +231,7 @@ func _on_biome_changed(biome: int) -> void:
 
 
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
-	_show_challenge(HINT_ASK, COLOR_HINT, challenge.display(), COLOR_WORD)
+	_show_challenge(HINT_ASK if challenge.is_word() else HINT_SOLVE, COLOR_HINT, challenge.display(), COLOR_WORD)
 
 
 func _on_challenge_answered(challenge: WordBank.Challenge, correct: bool) -> void:
@@ -335,12 +336,17 @@ func _on_space_ended(completed: bool, reason: String) -> void:
 	if completed:
 		_show_toast(MSG_SPACE_DONE)
 	else:
-		_show_message(MSG_SPACE_FAILED % END_REASONS.get(reason, ""))
+		var cause: String = END_REASONS.get(reason, "")
+		if reason == "wrong" and not _missed_word.is_empty():
+			cause = MSG_WRONG % _missed_word
+		_challenge_panel.hide()
+		_show_message(MSG_SPACE_FAILED % cause)
 
 
 func _on_space_left() -> void:
 	_flash_screen()
 	_message_panel.visible = false
+	_challenge_panel.hide()
 	if GameState.challenge != null:
 		_on_challenge_shown(GameState.challenge)
 

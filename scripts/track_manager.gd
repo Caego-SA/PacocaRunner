@@ -82,6 +82,10 @@ func _fill_ahead() -> void:
 			# entrada da floresta: reta vazia com o pórtico da trilha
 			_append(PatternGenerator.Segment.STRAIGHT, true)
 			continue
+		if _is_portal_due():
+			# sem esperar o sorteio: toda corrida pelo centro tem a sua caçamba
+			_append(PatternGenerator.Segment.STRAIGHT, false)
+			continue
 		var same_biome := PatternGenerator.biome_at(_track_length) == PatternGenerator.biome_at(_track_length + TrackSegment.SPECIAL_LENGTH)
 		if _generator.roll_special(_last_kind, _track_length, same_biome):
 			# barquinho ou tirolesa, e uma reta vazia para voltar a correr
@@ -97,6 +101,14 @@ func _fill_ahead() -> void:
 			_append(PatternGenerator.Segment.STRAIGHT, true)
 		else:
 			_append(kind, false)
+
+
+## Já é hora da caçamba do portal? Logo depois de uma curva fechada, espera a
+## reta livre que vem ali.
+func _is_portal_due() -> bool:
+	return _track_length >= _portal_distance and not GameState.space_visited \
+		and not PatternGenerator.is_corner(_last_kind) \
+		and PatternGenerator.biome_at(_track_length) == PatternGenerator.Biome.CITY
 
 
 func _length_ahead() -> float:

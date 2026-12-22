@@ -103,6 +103,8 @@ var in_space := false
 ## Já entrou no portal nesta corrida: só dá para entrar uma vez.
 var space_visited := false
 var space_distance: float = 0.0
+## Palavra que estava na tela ao entrar no portal: volta junto com a cidade.
+var _city_challenge: WordBank.Challenge
 var _city_biome: int = PatternGenerator.Biome.CITY
 
 var _autostart := false
@@ -325,11 +327,12 @@ func answer_challenge(answered: WordBank.Challenge, correct: bool) -> void:
 	if state != State.RUNNING:
 		return
 	if correct:
-		words_right += 1
-		SaveManager.add_album_word(answered.full_word())
+		if answered.is_word():
+			words_right += 1
+			SaveManager.add_album_word(answered.full_word())
+			words_changed.emit(words_right)
 		_bonus_score += CHALLENGE_BONUS
 		_update_score()
-		words_changed.emit(words_right)
 	challenge_answered.emit(answered, correct)
 	if answered == challenge:
 		challenge = null
@@ -375,6 +378,8 @@ func enter_space() -> bool:
 	space_visited = true
 	space_distance = 0.0
 	_city_biome = biome
+	_city_challenge = challenge
+	challenge = null
 	space_entered.emit()
 	enter_biome(PatternGenerator.Biome.SPACE)
 	space_distance_changed.emit(0)
@@ -399,6 +404,8 @@ func _end_space(completed: bool, reason: String) -> void:
 		if state != State.RESPAWNING or not in_space:
 			return
 	in_space = false
+	challenge = _city_challenge
+	_city_challenge = null
 	space_left.emit()
 	enter_biome(_city_biome)
 	distance_changed.emit(_last_meters)
@@ -445,6 +452,7 @@ func _reset() -> void:
 	distance = 0.0
 	_best_distance = 0.0
 	in_space = false
+	_city_challenge = null
 	space_visited = false
 	space_distance = 0.0
 	track_start = 0.0

@@ -229,7 +229,7 @@ func _on_space_left() -> void:
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
 	play(&"challenge")
 	if not SaveManager.is_muted(SaveManager.Channel.VOICE):
-		get_tree().create_timer(VOICE_DELAY).timeout.connect(speak.bind(challenge.full_word().to_lower()))
+		get_tree().create_timer(VOICE_DELAY).timeout.connect(speak.bind(challenge.spoken()))
 
 
 ## Lê um texto com a voz do sistema em português, se o aparelho tiver uma.
