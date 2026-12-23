@@ -92,6 +92,7 @@ const COIN_SCENE := preload("res://scenes/Coin.tscn")
 const MAGNET_SCENE := preload("res://scenes/Magnet.tscn")
 const CARROT_SCENE := preload("res://scenes/Carrot.tscn")
 const APPLE_SCENE := preload("res://scenes/Apple.tscn")
+const SHIELD_SCENE := preload("res://scenes/Shield.tscn")
 const GATE_SCENE := preload("res://scenes/Gate.tscn")
 ## Onde ficam os portões do desafio de ortografia (o resto da reta fica livre).
 const GATE_DISTANCE := 14.0
@@ -930,6 +931,7 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 	var place_magnet := generator.roll_magnet()
 	var place_carrot := generator.roll_carrot()
 	var place_apple := generator.roll_apple()
+	var place_shield := generator.roll_shield()
 	if obstacle_free:
 		var lane := generator.rng.randi_range(0, PatternGenerator.LANES - 1)
 		if place_carrot:
@@ -938,6 +940,8 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 			_spawn_item(APPLE_SCENE, lane, (first + last) / 2.0)
 		elif place_magnet:
 			_spawn_magnet(lane, (first + last) / 2.0)
+		elif place_shield:
+			_spawn_item(SHIELD_SCENE, lane, (first + last) / 2.0)
 		else:
 			_spawn_coin_line(lane, (first + last) / 2.0)
 		return
@@ -963,6 +967,10 @@ func _build_items(generator: PatternGenerator, difficulty: float) -> void:
 			# a maçã também fica numa faixa livre, numa fileira sem outro item
 			_spawn_item(APPLE_SCENE, coin_lane, s)
 			place_apple = false
+		elif place_shield and coin_lane >= 0:
+			# o escudo segue a mesma regra
+			_spawn_item(SHIELD_SCENE, coin_lane, s)
+			place_shield = false
 		elif coin_lane >= 0 and generator.rng.randf() < COIN_LINE_CHANCE:
 			_spawn_coin_line(coin_lane, s)
 

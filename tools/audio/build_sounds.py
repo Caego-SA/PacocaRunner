@@ -374,6 +374,12 @@ def sfx_portal():
     return layer(parts)
 
 
+def sfx_shield():
+    # toque de metal firme e duas notas subindo: proteção guardada
+    clang = sum(bell(hz, 0.45, d) * a for hz, d, a in ((620, 0.12, 0.6), (1490, 0.08, 0.35), (2230, 0.05, 0.2)))
+    return layer([(clang, 0.0), (bell(midi_hz(76), 0.3, 0.1) * 0.6, 0.08), (bell(midi_hz(83), 0.45, 0.16) * 0.6, 0.17)])
+
+
 SFX = {
     "coin": sfx_coin,
     "jump": sfx_jump,
@@ -391,6 +397,7 @@ SFX = {
     "boost": sfx_boost,
     "smash": sfx_smash,
     "apple": sfx_apple,
+    "shield": sfx_shield,
     "spin": sfx_spin,
     "portal": sfx_portal,
 }

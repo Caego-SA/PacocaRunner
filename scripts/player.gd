@@ -467,6 +467,8 @@ func _on_area_entered(area: Area3D) -> void:
 		area.collect()
 	elif area.is_in_group("apples") and area.has_method("collect"):
 		area.collect()
+	elif area.is_in_group("shields") and area.has_method("collect"):
+		area.collect()
 
 
 ## Com a cenoura nada segura a Paçoca: obstáculos voam longe e o portão
