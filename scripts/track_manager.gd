@@ -86,8 +86,16 @@ func _fill_ahead() -> void:
 			# sem esperar o sorteio: toda corrida pelo centro tem a sua caçamba
 			_append(PatternGenerator.Segment.STRAIGHT, false)
 			continue
-		var same_biome := PatternGenerator.biome_at(_track_length) == PatternGenerator.biome_at(_track_length + TrackSegment.SPECIAL_LENGTH)
+		var climb := PatternGenerator.special_needs_climb(_height)
+		var special_end := _track_length + TrackSegment.SPECIAL_LENGTH
+		if climb:
+			special_end += TrackSegment.RAMP_LENGTH + TrackSegment.STRAIGHT_LENGTH
+		var same_biome := PatternGenerator.biome_at(_track_length) == PatternGenerator.biome_at(special_end)
 		if _generator.roll_special(_last_kind, _track_length, same_biome):
+			if climb:
+				# pista baixa: sobe antes, para o trecho não ficar debaixo da água do fundo
+				_append(PatternGenerator.Segment.RAMP_UP, false)
+				_append(PatternGenerator.Segment.STRAIGHT, true)
 			# barquinho ou tirolesa, e uma reta vazia para voltar a correr
 			_append(PatternGenerator.Segment.SPECIAL, false)
 			_append(PatternGenerator.Segment.STRAIGHT, true)
