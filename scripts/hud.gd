@@ -39,6 +39,7 @@ const SHOP_SCENE := preload("res://scenes/Shop.tscn")
 const ALBUM_SCENE := preload("res://scenes/Album.tscn")
 const OPTIONS_SCENE := preload("res://scenes/Options.tscn")
 const CREDITS_SCENE := preload("res://scenes/Credits.tscn")
+const SPLASH_SCENE := preload("res://scenes/Splash.tscn")
 const MSG_WORDS := "\nPalavras certas: %d · Recorde: %d"
 const MSG_WORDS_RECORD := "\nNovo recorde de palavras: %d!"
 const MSG_RECORDS := "Recorde: %d · Palavras: %d"
@@ -96,6 +97,8 @@ var _shop: Control
 var _album: Control
 var _options: Control
 var _credits: Control
+## Tela de abertura, por cima de tudo; some sozinha depois do toque.
+var _splash: Control
 var _flash: ColorRect
 var _lives_pill: PanelContainer
 var _hearts: Array[Control] = []
@@ -144,6 +147,8 @@ func _ready() -> void:
 	SaveManager.accessory_unlocked.connect(_on_accessory_unlocked)
 	_on_bank_changed(SaveManager.bank)
 	_on_state_changed(GameState.state)
+	_splash = SPLASH_SCENE.instantiate()
+	add_child(_splash)
 
 
 func _process(_delta: float) -> void:
@@ -166,7 +171,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
-	for overlay in [_shop, _album, _options]:
+	if is_instance_valid(_splash) and _splash.visible:
+		_splash.close()
+		return
+	for overlay in [_shop, _album, _options, _credits]:
 		if overlay.visible:
 			overlay.close()
 			return
