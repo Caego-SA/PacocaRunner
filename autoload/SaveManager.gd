@@ -138,6 +138,16 @@ func unlock_accessory(id: StringName) -> bool:
 	return true
 
 
+## Ganha um item sem pagar (escudo achado na pista). false se o estoque está cheio.
+func add_item(id: StringName) -> bool:
+	if item_count(id) >= ShopCatalog.MAX_ITEM_STOCK:
+		return false
+	items[id] = item_count(id) + 1
+	shop_changed.emit()
+	save_data()
+	return true
+
+
 ## Gasta um item, se tiver.
 func use_item(id: StringName) -> bool:
 	if item_count(id) <= 0:

@@ -21,6 +21,7 @@ const SFX := {
 	&"boost": preload("res://assets/audio/sfx/boost.wav"),
 	&"smash": preload("res://assets/audio/sfx/smash.wav"),
 	&"apple": preload("res://assets/audio/sfx/apple.wav"),
+	&"shield": preload("res://assets/audio/sfx/shield.wav"),
 	&"spin": preload("res://assets/audio/sfx/spin.wav"),
 	&"portal": preload("res://assets/audio/sfx/portal.wav"),
 }
@@ -81,6 +82,7 @@ func _ready() -> void:
 	GameState.stumbled.connect(play.bind(&"stumble", 0.0))
 	GameState.boost_changed.connect(_on_boost_changed)
 	GameState.spin_power_changed.connect(_on_spin_power_changed)
+	GameState.shield_collected.connect(_on_shield_collected)
 	GameState.spin_started.connect(play.bind(&"spin", SPIN_PITCH_VARIATION))
 	GameState.challenge_shown.connect(_on_challenge_shown)
 	GameState.challenge_answered.connect(_on_challenge_answered)
@@ -258,6 +260,10 @@ func _on_boost_changed(active: bool) -> void:
 		play(&"boost")
 	elif GameState.state == GameState.State.RUNNING:
 		play(&"magnet_end")
+
+
+func _on_shield_collected(_stored: bool) -> void:
+	play(&"shield")
 
 
 func _on_spin_power_changed(active: bool) -> void:

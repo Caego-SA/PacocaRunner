@@ -61,6 +61,10 @@ const CARROT_CHANCE := 0.12
 ## Maçã (super giro): no máximo uma a cada APPLE_MIN_GAP trechos com itens.
 const APPLE_MIN_GAP := 7
 const APPLE_CHANCE := 0.14
+## Escudo na pista: raro, porque fica guardado e custa caro na loja. No máximo
+## um a cada SHIELD_MIN_GAP trechos com itens.
+const SHIELD_MIN_GAP := 6
+const SHIELD_CHANCE := 0.2
 ## Ímã de petiscos: no máximo um a cada MAGNET_MIN_GAP trechos com itens.
 const MAGNET_MIN_GAP := 6
 const MAGNET_CHANCE := 0.15 ## chance por trecho depois do intervalo mínimo
@@ -85,6 +89,7 @@ var rng := RandomNumberGenerator.new()
 var _chunks_since_magnet := 0
 var _chunks_since_carrot := 0
 var _chunks_since_apple := 0
+var _chunks_since_shield := 0
 var _chunks_since_special := 0
 var _chunks_since_challenge := CHALLENGE_MIN_GAP - CHALLENGE_FIRST_GAP
 
@@ -265,6 +270,16 @@ func roll_apple() -> bool:
 		return false
 	if rng.randf() < APPLE_CHANCE:
 		_chunks_since_apple = 0
+		return true
+	return false
+
+
+func roll_shield() -> bool:
+	_chunks_since_shield += 1
+	if _chunks_since_shield < SHIELD_MIN_GAP:
+		return false
+	if rng.randf() < SHIELD_CHANCE:
+		_chunks_since_shield = 0
 		return true
 	return false
 

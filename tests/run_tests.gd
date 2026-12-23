@@ -32,6 +32,7 @@ func _init() -> void:
 	test_biome_by_distance()
 	test_carrot_spacing()
 	test_apple_spacing()
+	test_shield_spacing()
 	test_special_rows()
 	test_special_spacing()
 	test_shop_prices()
@@ -295,6 +296,20 @@ func test_apple_spacing() -> void:
 				since_last = 0
 				apples += 1
 		check(apples > 0, "nenhuma maçã em 500 trechos (semente %d)" % seed_value)
+
+
+func test_shield_spacing() -> void:
+	for seed_value in range(1, 21):
+		var gen := Generator.new(seed_value)
+		var since_last := 0
+		var shields := 0
+		for i in 500:
+			since_last += 1
+			if gen.roll_shield():
+				check(since_last >= Generator.SHIELD_MIN_GAP, "escudo com só %d trechos de intervalo" % since_last)
+				since_last = 0
+				shields += 1
+		check(shields > 0, "nenhum escudo em 500 trechos (semente %d)" % seed_value)
 
 
 func test_carrot_spacing() -> void:
