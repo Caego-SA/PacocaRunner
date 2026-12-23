@@ -1,8 +1,8 @@
 class_name AccessoryKit
 extends RefCounted
 ## Monta por código os objetos com o material toon: os adereços da loja (as
-## formas ficam no Headwear; a Paçoca prende o resultado no osso da cabeça), o
-## barquinho e a roldana dos trechos especiais e as miniaturas dos itens.
+## formas ficam no Headwear; a Paçoca prende o resultado no osso da cabeça), a
+## roldana da tirolesa e as miniaturas dos itens. A prancha do canal é a Surfboard.
 
 const GLASS_SHADER := preload("res://shaders/glass.gdshader")
 const TOON := preload("res://materials/toon_carrot.tres")
@@ -95,22 +95,6 @@ static func box(size: Vector3) -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	return mesh
-
-
-## Barquinho do canal: casco vermelho e branco, os pés da Paçoca no convés (y = 0).
-static func build_boat() -> Node3D:
-	var root := Node3D.new()
-	root.name = "Boat"
-	var red := Color("#D9483B")
-	var white := Color("#F4F1EA")
-	add_mesh(root, box(Vector3(1.1, 0.32, 1.9)), red, Vector3(0.0, -0.18, 0.05))
-	# proa: prisma deitado apontando para a frente (-Z)
-	var bow := PrismMesh.new()
-	bow.size = Vector3(1.1, 0.7, 0.32)
-	add_mesh(root, bow, red, Vector3(0.0, -0.18, -1.15), Vector3(PI / 2.0, 0.0, 0.0))
-	add_mesh(root, box(Vector3(1.16, 0.08, 1.96)), white, Vector3(0.0, -0.02, 0.05))
-	add_mesh(root, box(Vector3(0.9, 0.04, 1.6)), Color("#B07A48"), Vector3(0.0, -0.01, 0.1))
-	return root
 
 
 ## Roldana da tirolesa: rodinha no cabo e a alça que a Paçoca morde.

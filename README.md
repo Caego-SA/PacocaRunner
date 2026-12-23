@@ -29,7 +29,7 @@ Opções: no menu, o botão Opções ajusta o volume (0 a 100%) e o mudo da mús
 
 Fase secreta: dizem que uma das caçambas do centro da cidade esconde uma espiral... Quem acertar nela vai parar numa pista de neon flutuando no espaço, com curvas inclinadas, trechos que giram de cabeça para baixo, vãos, meteoros, lasers e três desafios de tabuada (passe pelo portão com a resposta certa). São 1000 m; chegando ao portal do fim, a Paçoca ganha o capacete de astronauta. Bater lá não gasta vida: ela só volta para o mesmo ponto da cidade.
 
-Trechos especiais: de vez em quando a rua desce para um canal e a Paçoca segue de barquinho, desviando de caixotes boiando; na floresta, ela atravessa um vale de tirolesa, desviando de colmeias. Nesses trechos só dá para trocar de faixa.
+Trechos especiais: de vez em quando a rua desce para um canal e a Paçoca segue de prancha, desviando de caixotes boiando; na floresta, ela atravessa um vale de tirolesa, desviando de colmeias. Nesses trechos só dá para trocar de faixa.
 
 ## Modelos
 Os modelos são gerados por script no Blender 5.0:

@@ -36,6 +36,7 @@ func _run() -> void:
 	await test_lost_touch()
 	await test_stumble_leaves_the_obstacle()
 	await test_boost_ends_over_the_canal()
+	await test_surfboard_crosses_the_canal()
 	await test_fall_sits_on_the_water()
 	await test_special_above_the_water()
 	await test_pause_when_leaving_the_game()
@@ -294,6 +295,38 @@ func test_boost_ends_over_the_canal() -> void:
 	_state.boost_time_left = 0.001
 	await _frames(30)
 	check(_state.state == _state.State.RUNNING, "caiu no canal porque a cenoura acabou no meio dele")
+
+
+## Trecho alagado: a prancha aparece na rampa, solta espuma só na água, e no fim
+## a Paçoca volta a correr sem ficar torta. Vale também num trecho baixo, em que
+## a água do rio do fundo cobre a do canal.
+func test_surfboard_crosses_the_canal() -> void:
+	for height: float in [0.0, -3.0]:
+		await _start_game()
+		var player := _player()
+		var canal: Node = load("res://scenes/TrackSegment.tscn").instantiate()
+		current_scene.add_child(canal)
+		canal.setup(PatternGenerator.Segment.SPECIAL, 0.0, PatternGenerator.new(1), 0.0, true)
+		canal.next = _segments()[0]
+		canal.position = Vector3(500.0, height, 0.0)
+		player.segment = canal
+		player.distance_on_segment = 0.0
+		var foam_frames := 0
+		for i in 1200:
+			if player.segment != canal:
+				break
+			await physics_frame
+			var wake: Node3D = player._board._wake
+			if wake.visible:
+				foam_frames += 1
+				var water: float = maxf(height + canal.CANAL_WATER_TOP, player.BACKDROP.RIVER_LEVEL)
+				if wake.global_position.y <= water or absf(wake.global_position.x - player.global_position.x) > 0.01:
+					check(false, "a espuma saiu de baixo da prancha ou da água")
+					break
+		check(player.segment != canal, "a Paçoca não terminou o canal")
+		check(foam_frames > 60, "a prancha quase não soltou espuma (%d quadros)" % foam_frames)
+		check(not player._board.visible and not player._board._wake.visible, "a prancha continuou depois do canal")
+		check(player._visual.position.is_zero_approx() and is_zero_approx(player._visual.rotation.x), "a Paçoca saiu torta da prancha")
 
 
 ## Não pulou o canal: cai na água e fica sentada em cima dela, entre as paredes.

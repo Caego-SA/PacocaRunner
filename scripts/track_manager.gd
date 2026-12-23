@@ -96,7 +96,7 @@ func _fill_ahead() -> void:
 				# pista baixa: sobe antes, para o trecho não ficar debaixo da água do fundo
 				_append(PatternGenerator.Segment.RAMP_UP, false)
 				_append(PatternGenerator.Segment.STRAIGHT, true)
-			# barquinho ou tirolesa, e uma reta vazia para voltar a correr
+			# prancha ou tirolesa, e uma reta vazia para voltar a correr
 			_append(PatternGenerator.Segment.SPECIAL, false)
 			_append(PatternGenerator.Segment.STRAIGHT, true)
 			continue

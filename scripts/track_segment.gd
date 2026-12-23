@@ -147,11 +147,15 @@ const MAT_SIGN := preload("res://materials/toon_cart.tres")
 const SIGN_SIZE := Vector3(3.2, 1.5, 0.15)
 const SIGN_HEIGHT := 1.5 ## centro da placa de curva
 const EDGE_MARK_DEPTH := 0.4 ## faixa laranja na borda do buraco
-# Trecho especial: barquinho no canal (calçadão) ou tirolesa sobre o vale (floresta).
+# Trecho especial: prancha no canal (calçadão) ou tirolesa sobre o vale (floresta).
 const SPECIAL_LENGTH := 60.0
-const BOAT_RAMP := 8.0 ## rampa de barco na entrada e na saída do canal
+const BOAT_RAMP := 8.0 ## rampa da prancha na entrada e na saída do canal
 const BOAT_DROP := 1.4 ## a água do canal fica abaixo da rua
 const BOAT_WATER_BELOW := 0.2 ## água um pouco abaixo do convés (os pés da Paçoca)
+const CANAL_WATER_TOP := -BOAT_DROP - BOAT_WATER_BELOW ## topo da água, a partir da rua
+const BOARD_REACH := 1.3 ## metros da prancha à frente e atrás da Paçoca
+const SLOPE_STEP := 0.1 ## metros para medir a inclinação do caminho
+const BOARD_SETTLE := 2.0 ## metros para ela descer da rampa para a água
 const CANAL_WALL := 0.2
 const ZIPLINE_PLATFORM := 6.0 ## plataforma de madeira antes e depois do vale
 const ZIPLINE_SAG := 3.2 ## quanto o cabo desce no meio
@@ -260,7 +264,7 @@ func ride() -> StringName:
 	return &"zipline" if is_forest() else &"boat"
 
 
-## A Paçoca está no barquinho ou pendurada no cabo na distância s?
+## A Paçoca está na prancha ou pendurada no cabo na distância s?
 func is_riding(s: float) -> bool:
 	match ride():
 		&"boat":
@@ -281,6 +285,22 @@ func special_height(s: float) -> float:
 			var t := clampf((s - ZIPLINE_PLATFORM) / span, 0.0, 1.0)
 			return -ZIPLINE_SAG * (1.0 - cos(TAU * t)) / 2.0
 	return 0.0
+
+
+## Inclinação do caminho no trecho especial, em radianos (positiva subindo).
+func special_slope(s: float) -> float:
+	return atan((special_height(s + SLOPE_STEP) - special_height(s - SLOPE_STEP)) / (2.0 * SLOPE_STEP))
+
+
+## Quanto a prancha ainda está sobre a rampa: 1 na rampa, 0 solta na água.
+func board_ramp(s: float) -> float:
+	var from_ramp := minf(s, length - s) - BOAT_RAMP - BOARD_REACH
+	return 1.0 - smoothstep(0.0, BOARD_SETTLE, from_ramp)
+
+
+## A prancha inteira já saiu da rampa e está na água?
+func is_on_water(s: float) -> bool:
+	return ride() == &"boat" and minf(s, length - s) > BOAT_RAMP + BOARD_REACH
 
 
 ## Curva suave: a Paçoca acompanha sozinha.
@@ -472,15 +492,14 @@ func _build_corner() -> void:
 	_add_lamp(CORNER_APPROACH - 0.6, float(turn))
 
 
-## Canal do barquinho: a rua desce por uma rampa até a água, a Paçoca
+## Canal da prancha: a rua desce por uma rampa até a água, a Paçoca
 ## navega entre as muretas e sobe pela rampa do outro lado.
 func _build_canal() -> void:
 	_build_sides(0.0, length, 0.0, 0.0)
 	_add_sweep(0.0, BOAT_RAMP, -ROAD_WIDTH / 2.0, ROAD_WIDTH / 2.0, -ROAD_THICKNESS, 0.0, _mat_road, false)
 	_add_sweep(length - BOAT_RAMP, length, -ROAD_WIDTH / 2.0, ROAD_WIDTH / 2.0, -ROAD_THICKNESS, 0.0, _mat_road, false)
-	var water_top := -BOAT_DROP - BOAT_WATER_BELOW
 	var depth := 1.0
-	_add_box(Vector3(ROAD_WIDTH, depth, length - BOAT_RAMP), Vector3(0.0, water_top - depth / 2.0, -length / 2.0), MAT_WATER)
+	_add_box(Vector3(ROAD_WIDTH, depth, length - BOAT_RAMP), Vector3(0.0, CANAL_WATER_TOP - depth / 2.0, -length / 2.0), MAT_WATER)
 	# muretas de pedra dos dois lados do canal, da água até a calçada
 	var wall_height := BOAT_DROP + BOAT_WATER_BELOW + depth
 	for side in [-1.0, 1.0]:
