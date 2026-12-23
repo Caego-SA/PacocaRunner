@@ -38,6 +38,7 @@ const MENU_BUTTONS_BOTTOM := 150.0 ## distância dos botões do menu até a base
 const SHOP_SCENE := preload("res://scenes/Shop.tscn")
 const ALBUM_SCENE := preload("res://scenes/Album.tscn")
 const OPTIONS_SCENE := preload("res://scenes/Options.tscn")
+const CREDITS_SCENE := preload("res://scenes/Credits.tscn")
 const MSG_WORDS := "\nPalavras certas: %d · Recorde: %d"
 const MSG_WORDS_RECORD := "\nNovo recorde de palavras: %d!"
 const MSG_RECORDS := "Recorde: %d · Palavras: %d"
@@ -94,6 +95,7 @@ var _toast: Label
 var _shop: Control
 var _album: Control
 var _options: Control
+var _credits: Control
 var _flash: ColorRect
 var _lives_pill: PanelContainer
 var _hearts: Array[Control] = []
@@ -284,6 +286,7 @@ func _on_state_changed(state: GameState.State) -> void:
 		_shop.hide()
 		_album.hide()
 		_options.hide()
+		_credits.hide()
 	_pause_button.visible = state == GameState.State.RUNNING or state == GameState.State.PAUSED
 	_lives_pill.visible = not in_menu
 	# os riscos do turbo param na pausa e voltam junto com a corrida
@@ -423,8 +426,9 @@ func _show_message(text: String) -> void:
 	_message_panel.visible = true
 
 
-## Botões do menu e do fim da corrida (Loja, Jogar, Álbum, Opções), biscoitos guardados,
-## contador de escudos, aviso rápido, e as telas da loja, do álbum e das opções.
+## Botões do menu e do fim da corrida (Loja, Jogar, Álbum, Opções, Créditos), biscoitos
+## guardados, contador de escudos, aviso rápido, e as telas da loja, do álbum, das opções
+## e dos créditos.
 func _build_menu() -> void:
 	_menu_box = VBoxContainer.new()
 	_menu_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -448,9 +452,15 @@ func _build_menu() -> void:
 	_bank_label.add_theme_color_override("font_outline_color", UiStyle.NAVY)
 	_bank_label.add_theme_constant_override("outline_size", 10)
 	_menu_box.add_child(_bank_label)
+	# Opções e Créditos lado a lado, menores que os botões principais
+	var small_row := HBoxContainer.new()
+	small_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	small_row.add_theme_constant_override("separation", 16)
+	_menu_box.add_child(small_row)
 	var options_button := UiStyle.button("Opções", 26, UiStyle.NAVY_SOLID, UiStyle.NAVY_SOLID.darkened(0.3))
-	options_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_menu_box.add_child(options_button)
+	var credits_button := UiStyle.button("Créditos", 26, UiStyle.NAVY_SOLID, UiStyle.NAVY_SOLID.darkened(0.3))
+	small_row.add_child(options_button)
+	small_row.add_child(credits_button)
 
 	_shield_label = UiStyle.label("", 22, true)
 	_shield_label.add_theme_color_override("font_outline_color", UiStyle.NAVY)
@@ -477,6 +487,9 @@ func _build_menu() -> void:
 	_options = OPTIONS_SCENE.instantiate()
 	add_child(_options)
 	options_button.pressed.connect(_open_overlay.bind(_options))
+	_credits = CREDITS_SCENE.instantiate()
+	add_child(_credits)
+	credits_button.pressed.connect(_open_overlay.bind(_credits))
 
 
 func _open_overlay(overlay: Control) -> void:
