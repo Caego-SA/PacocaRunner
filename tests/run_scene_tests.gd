@@ -37,6 +37,7 @@ func _run() -> void:
 	await test_stumble_leaves_the_obstacle()
 	await test_boost_ends_over_the_canal()
 	await test_fall_sits_on_the_water()
+	await test_special_above_the_water()
 	await test_pause_when_leaving_the_game()
 	await test_android_back_button()
 	await test_portal_dumpster_exists()
@@ -312,6 +313,41 @@ func test_fall_sits_on_the_water() -> void:
 	var body: Vector3 = gap.to_local(player._visual.global_position)
 	check(absf(body.y - (player.WATER_TOP - player.WATER_SINK)) < 0.02, "a Paçoca ficou a %.2f m da rua, fora da água" % body.y)
 	check(-body.z > gap.GAP_START and -body.z < gap.GAP_START + gap.GAP_LENGTH, "a Paçoca ficou dentro da parede do canal")
+
+
+## Trecho especial sorteado com a pista no ponto mais baixo: a tirolesa e o canal
+## não podem ficar debaixo da água do fundo do cenário.
+func test_special_above_the_water() -> void:
+	var river: float = load("res://scripts/backdrop.gd").RIVER_LEVEL
+	for start: float in [PatternGenerator.SPECIAL_FIRST_DISTANCE, PatternGenerator.FOREST_DISTANCE, PatternGenerator.CITY_DISTANCE]:
+		await _start_game()
+		var track := current_scene.get_node("TrackManager")
+		track._track_length = start
+		track._last_biome = PatternGenerator.biome_at(start)
+		var special: Node = null
+		for i in 200:
+			# recomeça de uma reta no ponto mais baixo, já na hora de um trecho especial
+			track._append(PatternGenerator.Segment.STRAIGHT, true)
+			track._track_length = start
+			track._segments[-1].position.y = PatternGenerator.MIN_HEIGHT
+			track._height = PatternGenerator.MIN_HEIGHT
+			track._generator._chunks_since_special = PatternGenerator.SPECIAL_MIN_GAP
+			track._current = track._segments[-1]
+			track._fill_ahead()
+			var first: int = track._segments.find(track._current)
+			for segment in track._segments.slice(first):
+				if segment.is_special():
+					special = segment
+					break
+			if special:
+				break
+		check(special != null, "nenhum trecho especial a partir de %.0f m" % start)
+		if special == null:
+			continue
+		var lowest := INF
+		for s in range(0, int(special.length) + 1):
+			lowest = minf(lowest, special.path_point(s, 0.0).y)
+		check(lowest > river, "%s com a pista em %.1f m, abaixo da água (%.1f m)" % [special.ride(), lowest, river])
 
 
 ## Saiu do jogo (ligação, outra aba, outra janela): a corrida pausa sozinha.

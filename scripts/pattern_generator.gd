@@ -75,6 +75,10 @@ const CHALLENGE_CHANCE := 0.5 ## chance por reta depois do intervalo mínimo
 const SPECIAL_FIRST_DISTANCE := 250.0
 const SPECIAL_MIN_GAP := 12
 const SPECIAL_CHANCE := 0.3
+## Altura mínima da pista para um trecho especial. A tirolesa e o canal descem
+## abaixo da rua: mais baixo que isso, a água do fundo (Backdrop.RIVER_LEVEL)
+## cobriria a Paçoca, as colmeias e os caixotes.
+const SPECIAL_MIN_HEIGHT := 0.0
 
 var rng := RandomNumberGenerator.new()
 
@@ -224,6 +228,11 @@ func roll_special(previous: int, distance: float, same_biome: bool = true) -> bo
 		_chunks_since_special = 0
 		return true
 	return false
+
+
+## A pista está baixa demais para um trecho especial e precisa subir uma rampa antes?
+static func special_needs_climb(height: float) -> bool:
+	return height < SPECIAL_MIN_HEIGHT
 
 
 ## Fileira de um trecho especial: só caixotes (ou colmeias) para desviar,
