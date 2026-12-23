@@ -22,7 +22,9 @@ const CURVE_BANK := deg_to_rad(14.0) ## inclinação máxima da pista na curva s
 const SWEEP_STEP := 1.0
 const GAP_START := 9.0 ## onde o buraco começa, em metros
 const GAP_LENGTH := 4.0
-const WATER_DEPTH := 2.5 ## altura da água abaixo da rua
+const WATER_DEPTH := 1.1 ## meio da água abaixo da rua: rasa, para ser vista por cima da beirada
+const WATER_THICKNESS := 0.2
+const GAP_WALL := 0.2 ## espessura das paredes do buraco
 const CURB_WIDTH := 2.0
 const CURB_HEIGHT := 0.25
 const STRIPE_LENGTH := 4.0
@@ -385,7 +387,8 @@ func _build_geometry() -> void:
 			_build_sides(geometry_start, length, 0.0, 0.0)
 			_build_road(geometry_start, GAP_START, 0.0, 0.0)
 			_build_road(GAP_START + GAP_LENGTH, length, 0.0, 0.0)
-			_add_box(Vector3(ROAD_WIDTH, 0.2, GAP_LENGTH), Vector3(0.0, -WATER_DEPTH, -(GAP_START + GAP_LENGTH / 2.0)), MAT_WATER)
+			_add_box(Vector3(ROAD_WIDTH, WATER_THICKNESS, GAP_LENGTH), Vector3(0.0, -WATER_DEPTH, -(GAP_START + GAP_LENGTH / 2.0)), MAT_WATER)
+			_build_gap_walls()
 			# Faixas laranja nas bordas para o buraco ser visto de longe.
 			for edge in [GAP_START - EDGE_MARK_DEPTH / 2.0, GAP_START + GAP_LENGTH + EDGE_MARK_DEPTH / 2.0]:
 				_add_box(Vector3(ROAD_WIDTH, 0.03, EDGE_MARK_DEPTH), Vector3(0.0, 0.015, -edge), MAT_SIGN)
@@ -406,6 +409,20 @@ func _build_geometry() -> void:
 	elif biome_entry and is_city():
 		_build_city_gate()
 	_flush_props()
+
+
+## Paredes de pedra dos quatro lados do buraco, da rua até o fundo da água: sem elas dá
+## para ver por baixo da rua e da calçada, que são placas finas.
+func _build_gap_walls() -> void:
+	var bottom := -WATER_DEPTH - WATER_THICKNESS / 2.0
+	var middle := -(GAP_START + GAP_LENGTH / 2.0)
+	# nas pontas, embaixo da rua e rente à beirada dela
+	var end_height := -ROAD_THICKNESS - bottom
+	for s: float in [GAP_START - GAP_WALL / 2.0, GAP_START + GAP_LENGTH + GAP_WALL / 2.0]:
+		_add_box(Vector3(ROAD_WIDTH, end_height, GAP_WALL), Vector3(0.0, bottom + end_height / 2.0, -s), MAT_ROCK)
+	# nos lados, embaixo da calçada e rente ao meio-fio
+	for side: float in [-1.0, 1.0]:
+		_add_box(Vector3(GAP_WALL, -bottom, GAP_LENGTH + 2.0 * GAP_WALL), Vector3(side * (ROAD_WIDTH + GAP_WALL) / 2.0, bottom / 2.0, middle), MAT_ROCK)
 
 
 func _build_corner() -> void:

@@ -36,6 +36,7 @@ func _run() -> void:
 	await test_lost_touch()
 	await test_stumble_leaves_the_obstacle()
 	await test_boost_ends_over_the_canal()
+	await test_fall_sits_on_the_water()
 	await test_special_above_the_water()
 	await test_pause_when_leaving_the_game()
 	await test_android_back_button()
@@ -293,6 +294,25 @@ func test_boost_ends_over_the_canal() -> void:
 	_state.boost_time_left = 0.001
 	await _frames(30)
 	check(_state.state == _state.State.RUNNING, "caiu no canal porque a cenoura acabou no meio dele")
+
+
+## Não pulou o canal: cai na água e fica sentada em cima dela, entre as paredes.
+func test_fall_sits_on_the_water() -> void:
+	await _start_game()
+	var player := _player()
+	var gap: Node = load("res://scenes/TrackSegment.tscn").instantiate()
+	current_scene.add_child(gap)
+	gap.setup(PatternGenerator.Segment.GAP, 0.0, PatternGenerator.new(1), 0.0, true)
+	gap.next = _segments()[0]
+	gap.position = Vector3(500.0, 0.0, 0.0)
+	player.segment = gap
+	player._world_y = 0.0
+	player.distance_on_segment = gap.GAP_START - 0.2
+	await _frames(int(player.KNOCK_TIME * 60.0) + 35)
+	check(_state.state == _state.State.RESPAWNING, "a Paçoca não caiu no canal")
+	var body: Vector3 = gap.to_local(player._visual.global_position)
+	check(absf(body.y - (player.WATER_TOP - player.WATER_SINK)) < 0.02, "a Paçoca ficou a %.2f m da rua, fora da água" % body.y)
+	check(-body.z > gap.GAP_START and -body.z < gap.GAP_START + gap.GAP_LENGTH, "a Paçoca ficou dentro da parede do canal")
 
 
 ## Trecho especial sorteado com a pista no ponto mais baixo: a tirolesa e o canal
