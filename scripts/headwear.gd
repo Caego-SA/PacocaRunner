@@ -8,8 +8,9 @@ extends RefCounted
 ## Chapéus: ficam na frente das orelhas, inclinados para trás, com a testa à mostra.
 const HAT_SEAT := Vector3(0.0, 1.13, -0.465)
 const HAT_TILT := 0.08
-const CROWN_LEAN := 0.1 ## a copa inclina mais um pouco que a aba
+const CROWN_LEAN := 0.1 ## o cone da bruxa inclina mais um pouco que a aba
 const CROWN_OFFSET := Vector3(0.0, 0.0, -0.05) ## copa na frente do meio da aba
+const STRAW_CROWN_SHIFT := Vector3(0.0, 0.0, -0.022)
 ## Orelhas na altura da aba (lado direito, no espaço do chapéu): a aba tem um
 ## furo com debrum para cada uma.
 const EAR_HOLE := Vector2(0.158, 0.088)
@@ -252,8 +253,9 @@ static func _straw_hat(s: MeshSculptor) -> void:
 		edge.append(Vector3(cos(angle) * size.x, lift.call(angle, 1.0), sin(angle) * size.y))
 	s.tube(edge, 0.013, MeshSculptor.flat(STRAW_DARK), true)
 	_ear_holes(s, size, lift, RIBBON_RED, STRAW_DARK.darkened(0.45))
-	# copa com um vinco no alto
-	s.transform = _hat_seat() * Transform3D(Basis(Vector3.RIGHT, CROWN_LEAN), CROWN_OFFSET)
+	# copa com um vinco no alto; larga, segue a aba sem inclinar mais, para não
+	# encobrir as pontas das orelhas
+	s.transform = _hat_seat() * Transform3D(Basis.IDENTITY, CROWN_OFFSET + STRAW_CROWN_SHIFT)
 	var profile := PackedVector2Array([Vector2(0.128, -0.02), Vector2(0.126, 0.03), Vector2(0.122, 0.06), Vector2(0.118, 0.09), Vector2(0.113, 0.12),
 		Vector2(0.106, 0.145), Vector2(0.092, 0.163), Vector2(0.068, 0.17), Vector2(0.036, 0.164), Vector2(0.0, 0.158)])
 	s.lathe(profile, 32, func(u: float, v: float) -> Color:
