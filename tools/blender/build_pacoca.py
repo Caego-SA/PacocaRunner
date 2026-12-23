@@ -227,22 +227,6 @@ def build_ear(side):
     return mesh_object("Ear", bm, PART_EAR_L if side < 0 else PART_EAR_R, m)
 
 
-def shrinkwrap(obj, target, offset, project_y=False):
-    mod = obj.modifiers.new("Shrinkwrap", "SHRINKWRAP")
-    mod.target = target
-    mod.wrap_mode = "OUTSIDE_SURFACE"
-    mod.offset = offset
-    if project_y:
-        # projeta para trás (eixo Y), para a ponta do lenço deitar no peito
-        mod.wrap_method = "PROJECT"
-        mod.use_project_y = True
-        mod.use_negative_direction = True
-        mod.use_positive_direction = False
-    else:
-        mod.wrap_method = "NEAREST_SURFACEPOINT"
-    apply_modifiers(obj)
-
-
 def thicken(obj, thickness):
     solid = obj.modifiers.new("Solidify", "SOLIDIFY")
     solid.thickness = thickness
@@ -251,49 +235,74 @@ def thicken(obj, thickness):
     set_part(obj, PART_BANDANA)
 
 
-def build_bandana(body):
-    """Lenço no pescoço: faixa larga colada ao corpo e ponta triangular no peito."""
-    bm = bmesh.new()
-    ring = 32
-    width = 0.1
-    center = Vector((0, 0.31, 0.64))
-    axis = Vector((0, 0.5, 0.86)).normalized()
-    u = Vector((1, 0, 0))
-    w = axis.cross(u).normalized()
-    rows = []
-    for i in range(ring):
-        a = 2 * math.pi * i / ring
-        radial = u * math.cos(a) + w * math.sin(a)
-        rows.append([bm.verts.new(center + radial * 0.34 + axis * h) for h in (-width / 2, 0.0, width / 2)])
-    for i in range(ring):
-        a = rows[i]
-        b = rows[(i + 1) % ring]
-        bm.faces.new((a[0], b[0], b[1], a[1]))
-        bm.faces.new((a[1], b[1], b[2], a[2]))
-    band = mesh_object("Band", bm, PART_BANDANA, Matrix.Identity(4))
-    shrinkwrap(band, body, 0.018)
-    set_part(band, PART_BANDANA)
-    thicken(band, 0.016)
+NECK_CENTER = Vector((0, 0.31, 0.64))
+NECK_AXIS = Vector((0, 0.5, 0.86)).normalized()  # a faixa fica mais baixa na frente, longe do queixo
+BAND_SEGMENTS = 40
+BAND_WIDTH = 0.1
+BAND_GAP = 0.012  # folga entre o pano e o pelo
+BAND_ROWS = ((-0.5, 0.0), (-0.25, 0.012), (0.0, 0.016), (0.25, 0.012), (0.5, 0.0))  # (altura, estufado)
+FLAP_ANGLE = 81  # graus para cada lado da frente onde a ponta sai da faixa
+FLAP_TIP_Z = 0.345
+FLAP_HIDDEN = 0.2  # começo da ponta que fica atrás da faixa, ainda na largura toda
 
-    # ponta triangular: cada ponto é lançado para trás até encostar no peito
+
+def neck_radii(body, height):
+    """Distância do eixo do pescoço até o pelo em cada direção, alisada para o pano não fazer bicos."""
+    u = Vector((1, 0, 0))
+    w = NECK_AXIS.cross(u).normalized()
+    origin = NECK_CENTER + NECK_AXIS * height
+    directions = []
+    radii = []
+    for i in range(BAND_SEGMENTS):
+        a = 2 * math.pi * i / BAND_SEGMENTS
+        directions.append(u * math.cos(a) + w * math.sin(a))
+        ok, loc, _, _ = body.ray_cast(origin, directions[-1])
+        radii.append((loc - origin).length if ok else 0.2)
+    raw = np.array(radii)
+    # o maior valor da vizinhança antes de alisar: o pano estica por cima do pelo, sem afundar nele
+    smooth = np.maximum(raw, np.maximum(np.roll(raw, 1), np.roll(raw, -1)))
+    for _ in range(3):
+        smooth = (np.roll(smooth, 1) + 2 * smooth + np.roll(smooth, -1)) / 4
+    return origin, directions, np.maximum(smooth, raw)
+
+
+def build_bandana(body):
+    """Lenço no pescoço: faixa colada ao pescoço e ponta triangular caindo no peito."""
     bm = bmesh.new()
-    tip_rows, cols = 8, 9
-    grid = []
-    for r in range(tip_rows + 1):
+    rows = []
+    for height, puff in BAND_ROWS:
+        origin, directions, radii = neck_radii(body, height * BAND_WIDTH)
+        rows.append([bm.verts.new(origin + d * (r + BAND_GAP + puff)) for d, r in zip(directions, radii)])
+    for low, high in zip(rows, rows[1:]):
+        for i in range(BAND_SEGMENTS):
+            j = (i + 1) % BAND_SEGMENTS
+            bm.faces.new((low[i], low[j], high[j], high[i]))
+    band = mesh_object("Band", bm, PART_BANDANA, Matrix.Identity(4))
+    thicken(band, 0.014)
+
+    # ponta triangular: nasce escondida atrás da faixa e cada ponto encosta no peito
+    origin, directions, radii = neck_radii(body, -0.25 * BAND_WIDTH)
+    front = BAND_SEGMENTS // 4  # direção da frente do pescoço
+    reach = round(FLAP_ANGLE / 360 * BAND_SEGMENTS)
+    top = [origin + directions[i] * (radii[i] + BAND_GAP) for i in range(front + reach, front - reach - 1, -1)]
+    bm = bmesh.new()
+    tip_rows = 8
+    grid = [[bm.verts.new(p) for p in top]]
+    for r in range(1, tip_rows + 1):
         t = r / tip_rows
-        half = 0.2 * (1.0 - t) ** 1.1 + 0.012
         row = []
-        for c in range(cols):
-            x = (c / (cols - 1) * 2 - 1) * half
-            z = 0.62 - t * 0.27
-            ok, loc, normal, _ = body.ray_cast(Vector((x, 1.5, z)), Vector((0, -1, 0)))
-            if not ok:  # beirada fora do peito: usa o ponto mais próximo
-                _, loc, normal, _ = body.closest_point_on_mesh(Vector((x, 0.55, z)))
-            # a ponta descola um pouco do peito, como pano caindo
-            row.append(bm.verts.new(loc + Vector((0, 0.022 + 0.03 * t, 0))))
+        for p in top:
+            narrowing = max(0.0, t - FLAP_HIDDEN) / (1.0 - FLAP_HIDDEN)
+            x = p.x * ((1.0 - narrowing) ** 0.85 * 0.96 + 0.04)
+            z = p.z + (FLAP_TIP_Z - p.z) * t
+            ok, loc, _, _ = body.ray_cast(Vector((x, 1.5, z)), Vector((0, -1, 0)))
+            chest = loc.y if ok else p.y
+            # cai da faixa em linha suave e descola um pouco do peito na ponta, como pano
+            y = max(chest + 0.014 + 0.016 * t, p.y + (chest - p.y) * t)
+            row.append(bm.verts.new((x, y, z)))
         grid.append(row)
     for r in range(tip_rows):
-        for c in range(cols - 1):
+        for c in range(len(top) - 1):
             bm.faces.new((grid[r][c], grid[r + 1][c], grid[r + 1][c + 1], grid[r][c + 1]))
     flap = mesh_object("Flap", bm, PART_BANDANA, Matrix.Identity(4))
     thicken(flap, 0.012)
@@ -728,7 +737,7 @@ LEG_REACH = 0.07
 LEG_SPLIT_Y = -0.04  # vértices à frente disto são das patas da frente
 # ossos que só mexem peças rígidas (pesos definidos por parte, não por distância)
 RIGID_BONES = ("ear.L", "ear.R", "lid.L", "lid.R", "tongue", "bandana")
-FLAP_TOP = 0.6  # altura (m) onde a ponta da bandana começa a balançar solta
+FLAP_TOP = 0.5  # altura (m) onde a ponta da bandana começa a balançar solta
 
 
 def add_face_bones():
@@ -739,7 +748,7 @@ def add_face_bones():
         BONES["lid." + key] = (tuple(center), tuple(center + axis * 0.06), "head")
     root = FEATURES["tongue_root"]
     BONES["tongue"] = (tuple(root), tuple(root + Vector((0, 0.01, -0.1))), "head")
-    BONES["bandana"] = ((0, 0.5, FLAP_TOP), (0, 0.57, 0.34), "chest")
+    BONES["bandana"] = ((0, 0.48, FLAP_TOP), (0, 0.44, FLAP_TIP_Z), "chest")
 
 
 def lid_axis(side):
@@ -818,7 +827,7 @@ def skin(obj, arm, parts):
     only(vpart == PART_TONGUE, "tongue")
     # bandana: a faixa segue o pescoço; a ponta solta vai passando para o osso próprio
     band = vpart == PART_BANDANA
-    flap = smoothstep(FLAP_TOP, FLAP_TOP - 0.12, z) * (y > 0.3)
+    flap = smoothstep(FLAP_TOP, FLAP_TOP - 0.1, z) * (y > 0.0)
     weights[band] = 0.0
     weights[band, names.index("neck")] = 0.6 * (1 - flap[band])
     weights[band, names.index("chest")] = 0.4 * (1 - flap[band])
