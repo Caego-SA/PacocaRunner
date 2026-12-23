@@ -80,7 +80,7 @@ func _ready() -> void:
 	GameState.magnet_changed.connect(_on_magnet_changed)
 	GameState.stumbled.connect(play.bind(&"stumble", 0.0))
 	GameState.boost_changed.connect(_on_boost_changed)
-	GameState.spin_power_changed.connect(_on_spin_power_changed)
+	GameState.spin_charge_added.connect(play.bind(&"apple", 0.0))
 	GameState.spin_started.connect(play.bind(&"spin", SPIN_PITCH_VARIATION))
 	GameState.challenge_shown.connect(_on_challenge_shown)
 	GameState.challenge_answered.connect(_on_challenge_answered)
@@ -259,9 +259,3 @@ func _on_boost_changed(active: bool) -> void:
 	elif GameState.state == GameState.State.RUNNING:
 		play(&"magnet_end")
 
-
-func _on_spin_power_changed(active: bool) -> void:
-	if active:
-		play(&"apple")
-	elif GameState.state == GameState.State.RUNNING:
-		play(&"magnet_end")

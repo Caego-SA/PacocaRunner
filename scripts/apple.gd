@@ -1,7 +1,7 @@
 extends Area3D
-## Maçã: liga o super giro por GameState.SPIN_POWER_DURATION segundos. Enquanto
-## dura, cada toque faz a Paçoca dar uma cambalhota rápida para frente que
-## destrói o obstáculo à frente. Quem detecta é a hitbox da Paçoca, que chama collect().
+## Maçã: guarda um super giro (GameState.add_spin_charge). Quando o jogador
+## quiser, um toque gasta o giro e a Paçoca dá uma cambalhota rápida para
+## frente que destrói o obstáculo à frente. Quem detecta é a hitbox da Paçoca, que chama collect().
 ## A maçã é montada por código (fruta, cabinho e folha), como o ímã.
 
 const SPIN_SPEED := 2.4 ## radianos por segundo
@@ -52,5 +52,5 @@ func collect() -> void:
 	if _collected:
 		return
 	_collected = true
-	GameState.activate_spin_power()
+	GameState.add_spin_charge()
 	queue_free()
