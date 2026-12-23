@@ -5,10 +5,11 @@ extends RefCounted
 ## e seguem a superfície da cabeça do pacoca.glb: se o modelo mudar, confira
 ## de novo o encaixe em volta das orelhas e dos olhos.
 
-## Chapéus: ficam na testa, na frente das orelhas, um pouco caídos para a frente.
-const HAT_SEAT := Vector3(0.0, 1.075, -0.47)
-const HAT_TILT := -0.2
-const CROWN_OFFSET := Vector3(0.0, 0.0, -0.035) ## copa na frente do meio da aba
+## Chapéus: ficam na frente das orelhas, inclinados para trás, com a testa à mostra.
+const HAT_SEAT := Vector3(0.0, 1.13, -0.465)
+const HAT_TILT := 0.08
+const CROWN_LEAN := 0.1 ## a copa inclina mais um pouco que a aba
+const CROWN_OFFSET := Vector3(0.0, 0.0, -0.05) ## copa na frente do meio da aba
 ## Orelhas na altura da aba (lado direito, no espaço do chapéu): a aba tem um
 ## furo com debrum para cada uma.
 const EAR_HOLE := Vector2(0.158, 0.088)
@@ -123,7 +124,7 @@ static func _lens_edge(v: float, side: float) -> Vector2:
 # --- Laço ---
 
 static func _bow(s: MeshSculptor) -> void:
-	var seat := Transform3D(Basis(Vector3.RIGHT, -0.12), Vector3(0.0, 1.165, -0.475))
+	var seat := Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(0.0, 1.165, -0.475))
 	for side: float in [-1.0, 1.0]:
 		s.transform = seat * Transform3D(Basis(Vector3.BACK, side * 0.28) * Basis(Vector3.UP, side * 0.12), Vector3.ZERO)
 		# alça cheia: estreita no nó, larga na ponta, com pregas saindo do nó
@@ -167,7 +168,7 @@ static func _party_hat(s: MeshSculptor) -> void:
 	var height := 0.36
 	var radius := 0.118
 	var stripes := [Color("#4FB3E8"), Color("#FFFFFF"), Color("#FFD24A"), Color("#F25C9A")]
-	s.transform = Transform3D(Basis(Vector3.BACK, -0.1) * Basis(Vector3.RIGHT, -0.24), Vector3(0.0, 1.09, -0.49))
+	s.transform = Transform3D(Basis(Vector3.BACK, -0.1) * Basis(Vector3.RIGHT, 0.12), Vector3(0.0, 1.122, -0.48))
 	# listras em espiral: a cor sobe junto com o giro
 	s.surface(16, 32, func(u: float, v: float) -> Vector3:
 		var angle := TAU * (v + u * 0.5)
@@ -252,7 +253,7 @@ static func _straw_hat(s: MeshSculptor) -> void:
 	s.tube(edge, 0.013, MeshSculptor.flat(STRAW_DARK), true)
 	_ear_holes(s, size, lift, RIBBON_RED, STRAW_DARK.darkened(0.45))
 	# copa com um vinco no alto
-	s.transform = _hat_seat() * Transform3D(Basis.IDENTITY, CROWN_OFFSET)
+	s.transform = _hat_seat() * Transform3D(Basis(Vector3.RIGHT, CROWN_LEAN), CROWN_OFFSET)
 	var profile := PackedVector2Array([Vector2(0.128, -0.02), Vector2(0.126, 0.03), Vector2(0.122, 0.06), Vector2(0.118, 0.09), Vector2(0.113, 0.12),
 		Vector2(0.106, 0.145), Vector2(0.092, 0.163), Vector2(0.068, 0.17), Vector2(0.036, 0.164), Vector2(0.0, 0.158)])
 	s.lathe(profile, 32, func(u: float, v: float) -> Color:
@@ -279,7 +280,7 @@ static func _witch_hat(s: MeshSculptor) -> void:
 	s.tube(edge, 0.012, MeshSculptor.flat(WITCH_BAND), true)
 	_ear_holes(s, size, lift, WITCH_BAND, WITCH_DARK.darkened(0.5))
 	# cone amassado: sobe, dobra e a ponta cai para o lado
-	s.transform = _hat_seat() * Transform3D(Basis.IDENTITY, CROWN_OFFSET)
+	s.transform = _hat_seat() * Transform3D(Basis(Vector3.RIGHT, CROWN_LEAN), CROWN_OFFSET)
 	var spine := func(u: float) -> Vector3:
 		var bend := smoothstep(0.45, 1.0, u)
 		return Vector3(0.17 * bend * bend, 0.43 * u - 0.12 * bend * bend, 0.05 * u + 0.05 * bend)
@@ -353,7 +354,7 @@ static func _flower_crown(s: MeshSculptor) -> void:
 ## Volta da coroa: t = 0 na testa, passa por fora das orelhas e atrás da cabeça.
 static func _crown_point(t: float) -> Vector3:
 	var front := cos(TAU * t)
-	return Vector3(0.236 * sin(TAU * t), 1.022 + 0.026 * front, -0.412 - 0.162 * front)
+	return Vector3(0.236 * sin(TAU * t), 1.022 + 0.04 * front, -0.412 - 0.162 * front)
 
 
 ## Posição na coroa com o Y apontando para fora e para cima da cabeça.

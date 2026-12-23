@@ -15,8 +15,8 @@ const ACCESSORY_FIT_MARGIN := 0.86
 ## Giro extra (graus) para cada adereço aparecer do melhor lado; o resto fica de pé.
 const ACCESSORY_PITCH := {
 	ShopCatalog.SUNGLASSES: -6.0,
-	ShopCatalog.STRAW_HAT: 6.0,
-	ShopCatalog.WITCH_HAT: 10.0,
+	ShopCatalog.STRAW_HAT: -6.0,
+	ShopCatalog.WITCH_HAT: -4.0,
 	ShopCatalog.FLOWER_CROWN: -16.0,
 }
 const RENDER_SCALE := 2 ## pixels a mais para a miniatura ficar lisa
