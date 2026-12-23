@@ -29,6 +29,8 @@ signal spin_charge_added
 signal spin_started
 ## O escudo aguentou uma batida no lugar da Paçoca.
 signal shield_used
+## A Paçoca pegou um escudo na pista. stored é false se o estoque já estava cheio.
+signal shield_collected(stored: bool)
 ## Mudou o número de vidas da corrida.
 signal lives_changed(lives: int)
 ## A Paçoca bateu mas ainda tem vidas: daqui a RESPAWN_DELAY segundos ela volta
@@ -233,6 +235,11 @@ func boost_duration() -> float:
 
 func coin_score() -> int:
 	return ShopCatalog.coin_score(COIN_SCORE, SaveManager.upgrade_level(ShopCatalog.COIN_UPGRADE))
+
+
+## Pegou um escudo na pista: vai para o mesmo estoque dos comprados na loja.
+func collect_shield() -> void:
+	shield_collected.emit(SaveManager.add_item(ShopCatalog.SHIELD_ITEM))
 
 
 ## A Paçoca ia bater: se tiver um escudo, ele quebra no lugar dela.

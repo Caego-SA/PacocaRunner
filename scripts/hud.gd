@@ -13,6 +13,8 @@ const MSG_SHIELD := "Escudo: %d"
 const MSG_TOAST_WORD := "Nova palavra no álbum: %s"
 const MSG_TOAST_PAGE := "Página %s completa! +%d biscoitos"
 const MSG_TOAST_SHIELD := "O escudo salvou a Paçoca!"
+const MSG_TOAST_SHIELD_GOT := "Pegou um escudo!"
+const MSG_TOAST_SHIELD_FULL := "Você já tem %d escudos, o máximo!"
 const MSG_TOAST_TURBO := "Largada turbo!"
 const MSG_TOAST_SPIN := "Super giro guardado! Toque para usar"
 const MSG_SPIN_COUNT := "× %d"
@@ -141,6 +143,7 @@ func _ready() -> void:
 	SaveManager.shop_changed.connect(_update_shield_label)
 	SaveManager.album_word_added.connect(_on_album_word_added)
 	GameState.shield_used.connect(_show_toast.bind(MSG_TOAST_SHIELD))
+	GameState.shield_collected.connect(_on_shield_collected)
 	_build_flash()
 	GameState.space_entered.connect(_on_space_entered)
 	GameState.space_ended.connect(_on_space_ended)
@@ -520,6 +523,10 @@ func _update_shield_label() -> void:
 	var count := SaveManager.item_count(ShopCatalog.SHIELD_ITEM)
 	_shield_label.text = MSG_SHIELD % count
 	_shield_label.visible = count > 0 and GameState.state == GameState.State.RUNNING
+
+
+func _on_shield_collected(stored: bool) -> void:
+	_show_toast(MSG_TOAST_SHIELD_GOT if stored else MSG_TOAST_SHIELD_FULL % ShopCatalog.MAX_ITEM_STOCK)
 
 
 func _on_album_word_added(word: String, rule: String, page_complete: bool) -> void:
