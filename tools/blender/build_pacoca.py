@@ -239,8 +239,13 @@ NECK_CENTER = Vector((0, 0.31, 0.64))
 NECK_AXIS = Vector((0, 0.5, 0.86)).normalized()  # a faixa fica mais baixa na frente, longe do queixo
 BAND_SEGMENTS = 40
 BAND_WIDTH = 0.1
+BAND_BACK_EXTRA = 0.45  # quanto a faixa alarga na nuca, que é o lado visto na corrida
 BAND_GAP = 0.012  # folga entre o pano e o pelo
 BAND_ROWS = ((-0.5, 0.0), (-0.25, 0.012), (0.0, 0.016), (0.25, 0.012), (0.5, 0.0))  # (altura, estufado)
+KNOT_SIZE = (0.048, 0.036, 0.041)
+TAIL_LENGTH = 0.21  # pontas do nó, caídas para os lados sobre as costas
+TAIL_SPREAD = 42  # graus que cada ponta abre para o lado
+TAIL_HALF_WIDTH = (0.017, 0.036, 0.047, 0.05, 0.037, 0.005)  # do nó até o bico
 FLAP_ANGLE = 81  # graus para cada lado da frente onde a ponta sai da faixa
 FLAP_TIP_Z = 0.345
 FLAP_HIDDEN = 0.2  # começo da ponta que fica atrás da faixa, ainda na largura toda
@@ -250,20 +255,58 @@ def neck_radii(body, height):
     """Distância do eixo do pescoço até o pelo em cada direção, alisada para o pano não fazer bicos."""
     u = Vector((1, 0, 0))
     w = NECK_AXIS.cross(u).normalized()
-    origin = NECK_CENTER + NECK_AXIS * height
+    origins = []
     directions = []
     radii = []
     for i in range(BAND_SEGMENTS):
         a = 2 * math.pi * i / BAND_SEGMENTS
         directions.append(u * math.cos(a) + w * math.sin(a))
-        ok, loc, _, _ = body.ray_cast(origin, directions[-1])
-        radii.append((loc - origin).length if ok else 0.2)
+        back = max(0.0, -math.sin(a)) ** 2
+        origins.append(NECK_CENTER + NECK_AXIS * height * (1.0 + BAND_BACK_EXTRA * back))
+        ok, loc, _, _ = body.ray_cast(origins[-1], directions[-1])
+        radii.append((loc - origins[-1]).length if ok else 0.2)
     raw = np.array(radii)
     # o maior valor da vizinhança antes de alisar: o pano estica por cima do pelo, sem afundar nele
     smooth = np.maximum(raw, np.maximum(np.roll(raw, 1), np.roll(raw, -1)))
     for _ in range(3):
         smooth = (np.roll(smooth, 1) + 2 * smooth + np.roll(smooth, -1)) / 4
-    return origin, directions, np.maximum(smooth, raw)
+    return origins, directions, np.maximum(smooth, raw)
+
+
+def build_knot(body):
+    """Nozinho na nuca com duas pontas curtas deitadas sobre as costas."""
+    origins, directions, radii = neck_radii(body, -0.1 * BAND_WIDTH)
+    back = BAND_SEGMENTS * 3 // 4  # direção da nuca
+    knot = origins[back] + directions[back] * (radii[back] + BAND_GAP + 0.034)
+    parts = [sphere("Knot", PART_BANDANA, knot, KNOT_SIZE, segments=12, rings=8)]
+    for side in (-1, 1):
+        angle = math.radians(TAIL_SPREAD)
+        along = Vector((math.sin(angle) * side, -math.cos(angle), 0))
+        across = Vector((along.y, -along.x, 0))
+        bm = bmesh.new()
+        grid = []
+        for i, half in enumerate(TAIL_HALF_WIDTH):
+            t = i / (len(TAIL_HALF_WIDTH) - 1)
+            row = []
+            for c in (-1, 0, 1):
+                p = knot + along * TAIL_LENGTH * t + across * half * c
+                ok, loc, _, _ = body.ray_cast(Vector((p.x, p.y, 0.75)), Vector((0, 0, -1)))
+                rest = loc.z + 0.02 if ok else knot.z - TAIL_LENGTH * t
+                # sai do nó e desce até deitar nas costas, com uma dobra leve no meio
+                z = max(rest, knot.z + (rest - knot.z) * min(1.0, t * 1.6)) + (0.008 if c == 0 else 0.0)
+                row.append(bm.verts.new((p.x, p.y, z)))
+            grid.append(row)
+        for low, high in zip(grid, grid[1:]):
+            for c in range(2):
+                bm.faces.new((low[c], low[c + 1], high[c + 1], high[c]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.normal_update()
+        if sum(f.normal.z for f in bm.faces) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        tail = mesh_object("KnotTail", bm, PART_BANDANA, Matrix.Identity(4))
+        thicken(tail, 0.01)
+        parts.append(tail)
+    return parts
 
 
 def build_bandana(body):
@@ -271,8 +314,8 @@ def build_bandana(body):
     bm = bmesh.new()
     rows = []
     for height, puff in BAND_ROWS:
-        origin, directions, radii = neck_radii(body, height * BAND_WIDTH)
-        rows.append([bm.verts.new(origin + d * (r + BAND_GAP + puff)) for d, r in zip(directions, radii)])
+        origins, directions, radii = neck_radii(body, height * BAND_WIDTH)
+        rows.append([bm.verts.new(o + d * (r + BAND_GAP + puff)) for o, d, r in zip(origins, directions, radii)])
     for low, high in zip(rows, rows[1:]):
         for i in range(BAND_SEGMENTS):
             j = (i + 1) % BAND_SEGMENTS
@@ -281,10 +324,10 @@ def build_bandana(body):
     thicken(band, 0.014)
 
     # ponta triangular: nasce escondida atrás da faixa e cada ponto encosta no peito
-    origin, directions, radii = neck_radii(body, -0.25 * BAND_WIDTH)
+    origins, directions, radii = neck_radii(body, -0.25 * BAND_WIDTH)
     front = BAND_SEGMENTS // 4  # direção da frente do pescoço
     reach = round(FLAP_ANGLE / 360 * BAND_SEGMENTS)
-    top = [origin + directions[i] * (radii[i] + BAND_GAP) for i in range(front + reach, front - reach - 1, -1)]
+    top = [origins[i] + directions[i] * (radii[i] + BAND_GAP) for i in range(front + reach, front - reach - 1, -1)]
     bm = bmesh.new()
     tip_rows = 8
     grid = [[bm.verts.new(p) for p in top]]
@@ -306,7 +349,7 @@ def build_bandana(body):
             bm.faces.new((grid[r][c], grid[r + 1][c], grid[r + 1][c + 1], grid[r][c + 1]))
     flap = mesh_object("Flap", bm, PART_BANDANA, Matrix.Identity(4))
     thicken(flap, 0.012)
-    return [band, flap]
+    return [band, flap] + build_knot(body)
 
 
 EYE_SIZE = (0.073, 0.064, 0.077)
