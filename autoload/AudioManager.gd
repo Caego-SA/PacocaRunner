@@ -22,9 +22,12 @@ const SFX := {
 	&"smash": preload("res://assets/audio/sfx/smash.wav"),
 	&"apple": preload("res://assets/audio/sfx/apple.wav"),
 	&"spin": preload("res://assets/audio/sfx/spin.wav"),
+	&"portal": preload("res://assets/audio/sfx/portal.wav"),
 }
 ## Em loop: o .import da música liga a repetição.
 const MUSIC_RUN := preload("res://assets/audio/music/corrida.ogg")
+## Tema da fase secreta, também em loop.
+const MUSIC_SPACE := preload("res://assets/audio/music/espaco.ogg")
 ## Barulho de chuva em loop no calçadão com chuva (o .import liga a repetição).
 const AMBIENCE_RAIN := preload("res://assets/audio/ambience/chuva.ogg")
 const RAIN_DB := -6.0 ## a chuva fica um pouco abaixo dos efeitos
@@ -83,6 +86,9 @@ func _ready() -> void:
 	GameState.challenge_answered.connect(_on_challenge_answered)
 	GameState.run_ended.connect(_on_run_ended)
 	GameState.life_lost.connect(_on_life_lost)
+	GameState.space_entered.connect(_on_space_entered)
+	GameState.space_ended.connect(_on_space_ended)
+	GameState.space_left.connect(_on_space_left)
 	GameState.state_changed.connect(_on_state_changed)
 	SaveManager.audio_options_changed.connect(_on_audio_options_changed)
 	_on_state_changed(GameState.state)
@@ -169,10 +175,14 @@ func _fade_music(quiet: bool) -> void:
 
 
 func _on_state_changed(state: GameState.State) -> void:
-	if not _music.playing:
+	# recomeçar a corrida no meio da fase secreta também volta para a música de sempre
+	if not _music.playing or (state == GameState.State.MENU and _music.stream != MUSIC_RUN):
 		play_music(MUSIC_RUN)
 		_music.stream_paused = SaveManager.effective_volume(SaveManager.Channel.MUSIC) <= 0.0
 	_fade_music(state != GameState.State.RUNNING)
+	if state == GameState.State.RUNNING:
+		# recomeçar ou voltar atrás troca de cenário sem o sinal biome_changed
+		_on_biome_changed(GameState.biome)
 
 
 func _on_coins_changed(coins: int) -> void:
@@ -202,10 +212,24 @@ func _on_life_lost(_reason: String, _lives_left: int) -> void:
 	play(&"crash")
 
 
+func _on_space_entered() -> void:
+	play(&"portal")
+	play_music(MUSIC_SPACE)
+
+
+func _on_space_ended(completed: bool, _reason: String) -> void:
+	play(&"record" if completed else &"crash")
+
+
+func _on_space_left() -> void:
+	play(&"portal")
+	play_music(MUSIC_RUN)
+
+
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
 	play(&"challenge")
 	if not SaveManager.is_muted(SaveManager.Channel.VOICE):
-		get_tree().create_timer(VOICE_DELAY).timeout.connect(speak.bind(challenge.full_word().to_lower()))
+		get_tree().create_timer(VOICE_DELAY).timeout.connect(speak.bind(challenge.spoken()))
 
 
 ## Lê um texto com a voz do sistema em português, se o aparelho tiver uma.
@@ -230,7 +254,10 @@ func _on_challenge_answered(_challenge: WordBank.Challenge, correct: bool) -> vo
 
 
 func _on_boost_changed(active: bool) -> void:
-	play(&"boost" if active else &"magnet_end")
+	if active:
+		play(&"boost")
+	elif GameState.state == GameState.State.RUNNING:
+		play(&"magnet_end")
 
 
 func _on_spin_power_changed(active: bool) -> void:

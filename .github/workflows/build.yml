@@ -49,6 +49,9 @@ jobs:
       - name: Testes de lógica
         run: ~/godot/godot --headless -s tests/run_tests.gd
 
+      - name: Testes com a cena do jogo
+        run: ~/godot/godot --headless --fixed-fps 60 -s tests/run_scene_tests.gd
+
   export:
     name: Exportar Web, Linux e Windows
     needs: check

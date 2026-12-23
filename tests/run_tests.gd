@@ -4,6 +4,7 @@ extends SceneTree
 
 const Generator := preload("res://scripts/pattern_generator.gd")
 const Words := preload("res://scripts/word_bank.gd")
+const Kit := preload("res://scripts/scenery_kit.gd")
 
 var _failures := 0
 var _checks := 0
@@ -34,6 +35,13 @@ func _init() -> void:
 	test_special_rows()
 	test_special_spacing()
 	test_shop_prices()
+	test_accessory_meshes()
+	test_portal_row()
+	test_space_path_shape()
+	test_space_path_rows()
+	test_times_table()
+	test_space_gaps_are_jumpable()
+	test_rocks_touch_the_ground()
 	test_album_pages()
 	test_lives()
 	print("%d verificações, %d falhas" % [_checks, _failures])
@@ -336,7 +344,7 @@ func test_special_spacing() -> void:
 func test_shop_prices() -> void:
 	for id in ShopCatalog.ORDER:
 		check(ShopCatalog.ENTRIES.has(id), "item da loja sem cadastro: %s" % id)
-		check(ShopCatalog.price(id) > 0, "preço inicial inválido: %s" % id)
+		check(ShopCatalog.price(id) > 0 or ShopCatalog.is_secret(id), "preço inicial inválido: %s" % id)
 		if ShopCatalog.kind_of(id) == ShopCatalog.Kind.UPGRADE:
 			var top := ShopCatalog.max_level(id)
 			var last := 0
@@ -380,3 +388,149 @@ func test_lives() -> void:
 	check(lives.left == Lives.MAX_LIVES, "corrida nova deveria encher as vidas")
 	check(is_equal_approx(Lives.respawn_distance(500.0), 500.0 - Lives.RESPAWN_BACK), "volta errada depois de perder vida")
 	check(Lives.respawn_distance(Lives.RESPAWN_BACK * 0.5) == 0.0, "volta não pode passar da largada")
+
+
+## Todo adereço da loja tem uma malha própria, leve e no lugar da cabeça.
+func test_accessory_meshes() -> void:
+	const MAX_TRIANGLES := 8000
+	var head := AABB(Vector3(-0.45, 0.75, -0.9), Vector3(0.9, 1.0, 0.8))
+	for id in ShopCatalog.ORDER:
+		if ShopCatalog.kind_of(id) != ShopCatalog.Kind.ACCESSORY:
+			continue
+		var mesh := Headwear.mesh(id)
+		check(mesh != null and mesh.get_surface_count() == 1, "adereço sem malha: %s" % id)
+		if mesh == null:
+			continue
+		var triangles := mesh.get_faces().size() / 3
+		check(triangles <= MAX_TRIANGLES, "adereço %s pesado: %d triângulos" % [id, triangles])
+		check(head.encloses(mesh.get_aabb()), "adereço %s fora da cabeça: %s" % [id, mesh.get_aabb()])
+	check(Headwear.mesh(ShopCatalog.SHIELD_ITEM) == null, "item que não é adereço não deveria ter malha")
+
+
+## A caçamba do portal sempre existe na fileira e nunca fecha a passagem.
+func test_portal_row() -> void:
+	for seed_value in range(1, 41):
+		var gen := Generator.new(seed_value)
+		for i in 50:
+			var row := gen.make_row(1.0)
+			var lane := gen.place_portal(row)
+			check(lane >= 0 and row[lane] == Generator.Obstacle.BLOCK, "portal sem caçamba em %s" % [row])
+			check(Generator.is_passable(row), "portal fechou a passagem em %s" % [row])
+		var spot := gen.pick_portal_distance(0.0)
+		check(Generator.biome_at(spot) == Generator.Biome.CITY, "portal fora do centro (%.0f m)" % spot)
+		check(gen.pick_portal_distance(Generator.RAIN_DISTANCE) == INF, "portal depois do centro")
+
+
+## Curvas suaves para os dois lados e inclinadas para dentro, subida, descida,
+## duas voltas completas, e nenhuma quina entre os trechos.
+func test_space_path_shape() -> void:
+	const STEP := 0.5
+	const MAX_TURN := deg_to_rad(4.0) ## giro por passo: a torção é o mais rápido
+	for seed_value in range(1, 31):
+		var path := SpacePath.new(seed_value)
+		var total := 0.0
+		for section in path.sections:
+			total += SpacePath.section_length(section)
+		check(is_equal_approx(total, SpacePath.LENGTH), "a fase secreta tem %.0f m" % total)
+		for section: int in SpacePath.MIDDLE:
+			check(path.sections.count(section) == SpacePath.MIDDLE.count(section), "falta um trecho %d" % section)
+		var twist := 0.0
+		var s := -10.0
+		while s < SpacePath.LENGTH + 10.0:
+			var a := path.frame(s)
+			var b := path.frame(s + STEP)
+			check(absf(a.origin.distance_to(b.origin) - STEP) < 0.01, "a pista pula em %.1f m" % s)
+			check(a.basis.get_rotation_quaternion().angle_to(b.basis.get_rotation_quaternion()) < MAX_TURN, "quina na pista em %.1f m" % s)
+			var turn := wrapf(path.angles(s + STEP).y - path.angles(s).y, -PI, PI)
+			if absf(turn) > 0.001:
+				check(path.angles(s + STEP / 2.0).z * turn > 0.0, "curva inclinada para fora em %.1f m" % s)
+			if SpacePath.is_twist(path.section_at(s)) and SpacePath.is_twist(path.section_at(s + STEP)):
+				twist += absf(path.angles(s + STEP).z - path.angles(s).z)
+			s += STEP
+		check(absf(twist - 2.0 * TAU) < 0.05, "a pista torceu %.2f voltas" % (twist / TAU))
+
+
+## Todo tipo de desafio aparece, com faixa livre e espaço para reagir.
+func test_space_path_rows() -> void:
+	for seed_value in range(1, 61):
+		var path := SpacePath.new(seed_value)
+		var kinds := {}
+		var end := 0.0
+		for row in path.rows:
+			kinds[row.kind] = true
+			check(row.s - end >= SpacePath.ROW_SPACING_END, "desafios grudados em %.0f m" % row.s)
+			end = row.s + row.length
+			var by_lane: bool = row.kind == SpacePath.RowKind.METEOR or row.kind == SpacePath.RowKind.GAP_LANES
+			check(not by_lane or (row.lanes.has(false) and row.lanes.has(true)), "desafio sem faixa livre em %.0f m" % row.s)
+			if row.is_gap():
+				var middle := row.s + row.length / 2.0
+				for lane in Generator.LANES:
+					check(path.is_missing(middle, Generator.lane_x(lane)) == row.lanes[lane], "vão na faixa errada em %.0f m" % row.s)
+				check(not SpacePath.is_twist(path.section_at(row.s)), "vão onde a pista torce")
+		check(end <= SpacePath.LENGTH - 30.0, "desafio em cima do portal de saída")
+		var gates := path.rows.filter(func(row: SpacePath.Row) -> bool: return row.kind == SpacePath.RowKind.GATES)
+		check(gates.size() == SpacePath.GATE_DISTANCES.size(), "fase com %d desafios de tabuada" % gates.size())
+		for row: SpacePath.Row in gates:
+			check(not SpacePath.is_twist(path.section_at(row.s)), "portões onde a pista torce")
+		check(kinds.size() == SpacePath.RowKind.size(), "fase com só %d tipos de desafio" % kinds.size())
+
+
+## Toda conta tem uma resposta certa e duas erradas, e a fase não repete conta.
+func test_times_table() -> void:
+	var table := TimesTable.new()
+	for left in range(TimesTable.MIN_FACTOR, TimesTable.MAX_FACTOR + 1):
+		for right in range(TimesTable.MIN_FACTOR, TimesTable.MAX_FACTOR + 1):
+			for i in 5:
+				var question := table.make_question(left, right)
+				var name := question.full_word()
+				check(question.options.size() == 3 and question.options.count(str(left * right)) == 1, "opções erradas em %s" % name)
+				check(question.options[question.correct_lane] == str(left * right), "portão certo trocado em %s" % name)
+				check(question.options[0] != question.options[1] and question.options[1] != question.options[2] and question.options[0] != question.options[2], "opção repetida em %s" % name)
+				check(question.display().ends_with("?") and question.spoken().ends_with("?"), "a pergunta mostra a resposta: %s" % name)
+	for i in 200:
+		var phase := TimesTable.new()
+		var seen := {}
+		for level in SpacePath.GATE_DISTANCES.size():
+			seen[phase.pick(level).answer] = true
+		check(seen.size() == SpacePath.GATE_DISTANCES.size(), "conta repetida na mesma fase")
+
+
+## O pulo atravessa o vão inteiro mesmo na velocidade mais baixa, com folga.
+func test_space_gaps_are_jumpable() -> void:
+	const START_SPEED := 10.0 ## GameState.START_SPEED
+	const JUMP_TIME := 2.0 * 7.0 / 25.0 ## Player: 2 * JUMP_VELOCITY / GRAVITY
+	check(START_SPEED * JUMP_TIME > SpacePath.GAP_LENGTH + 0.8, "vão grande demais para o pulo")
+
+
+## Cada pedra (parte solta da malha) precisa ter a base no chão, sem flutuar.
+func test_rocks_touch_the_ground() -> void:
+	for rock: StringName in [&"RockSmall", &"Boulder"]:
+		var bottoms := _part_bottoms(Kit.mesh(rock))
+		check(bottoms.size() > 1, "%s deveria ter mais de uma pedra" % rock)
+		for bottom in bottoms:
+			check(bottom <= 0.01, "%s com uma pedra a %.2f m do chão" % [rock, bottom])
+
+
+## Altura mais baixa de cada parte solta da malha (vértices ligados por triângulos).
+func _part_bottoms(mesh: Mesh) -> Array[float]:
+	var faces := mesh.get_faces()
+	var parent: Dictionary = {}
+	for i in range(0, faces.size(), 3):
+		for j in 3:
+			var point := faces[i + j].snappedf(0.0001)
+			if not parent.has(point):
+				parent[point] = point
+			parent[_part_root(parent, point)] = _part_root(parent, faces[i].snappedf(0.0001))
+	var bottoms: Dictionary = {}
+	for point: Vector3 in parent:
+		var part := _part_root(parent, point)
+		bottoms[part] = minf(bottoms.get(part, INF), point.y)
+	var result: Array[float] = []
+	result.assign(bottoms.values())
+	return result
+
+
+func _part_root(parent: Dictionary, point: Vector3) -> Vector3:
+	while parent[point] != point:
+		point = parent[point]
+	return point

@@ -1,6 +1,6 @@
 class_name ShopPreview
 extends RefCounted
-## Miniaturas 3D da loja: cada item (ímã, cenoura, biscoito, patinete,
+## Miniaturas 3D da loja: cada item (ímã, cenoura, biscoito, escudo,
 ## largada turbo e adereços) desenhado num SubViewport próprio, com o mesmo
 ## material toon do jogo. Renderiza uma vez só (não gasta quadro a quadro).
 
@@ -10,6 +10,15 @@ const CAMERA_PITCH := -18.0 ## graus, câmera olhando um pouco de cima
 const CAMERA_YAW := 25.0 ## graus, de três quartos
 const CAMERA_FOV := 30.0
 const FIT_MARGIN := 1.15 ## folga em volta do objeto
+## Os adereços são largos e baixos: a esfera em volta sobra, então chegam mais perto.
+const ACCESSORY_FIT_MARGIN := 0.86
+## Giro extra (graus) para cada adereço aparecer do melhor lado; o resto fica de pé.
+const ACCESSORY_PITCH := {
+	ShopCatalog.SUNGLASSES: -6.0,
+	ShopCatalog.STRAW_HAT: 6.0,
+	ShopCatalog.WITCH_HAT: 10.0,
+	ShopCatalog.FLOWER_CROWN: -16.0,
+}
 const RENDER_SCALE := 2 ## pixels a mais para a miniatura ficar lisa
 
 
@@ -34,7 +43,8 @@ static func build(id: StringName, size: float) -> SubViewportContainer:
 	camera.fov = CAMERA_FOV
 	viewport.add_child(camera)
 	var model := _model(id)
-	model.ready.connect(_fit.bind(model, camera, viewport))
+	var margin := ACCESSORY_FIT_MARGIN if ShopCatalog.kind_of(id) == ShopCatalog.Kind.ACCESSORY else FIT_MARGIN
+	model.ready.connect(_fit.bind(model, camera, viewport, margin))
 	viewport.add_child(model)
 	return container
 
@@ -52,7 +62,7 @@ static func _model(id: StringName) -> Node3D:
 		ShopCatalog.COIN_UPGRADE:
 			return _prop(SceneryKit.COIN, Vector3(0.0, deg_to_rad(-20.0), 0.0))
 		ShopCatalog.SHIELD_ITEM:
-			return AccessoryKit.build_scooter()
+			return AccessoryKit.build_shield()
 		ShopCatalog.TURBO_START_ITEM:
 			var root := AccessoryKit.build_start_flag()
 			var carrot := _prop(SceneryKit.CARROT, Vector3(0.0, 0.0, deg_to_rad(-35.0)))
@@ -61,7 +71,7 @@ static func _model(id: StringName) -> Node3D:
 			return root
 	# adereços olham para -Z como a Paçoca: vira para a câmera
 	var accessory := AccessoryKit.build(id)
-	accessory.rotation.y = PI
+	accessory.rotation = Vector3(deg_to_rad(ACCESSORY_PITCH.get(id, 0.0)), PI, 0.0)
 	return accessory
 
 
@@ -76,9 +86,9 @@ static func _prop(mesh_name: StringName, rotation: Vector3) -> Node3D:
 
 
 ## Aponta a câmera para o meio do objeto, longe o bastante para ele caber.
-static func _fit(model: Node3D, camera: Camera3D, viewport: SubViewport) -> void:
+static func _fit(model: Node3D, camera: Camera3D, viewport: SubViewport, margin: float) -> void:
 	var bounds := _bounds(model)
-	var radius := bounds.size.length() / 2.0 * FIT_MARGIN
+	var radius := bounds.size.length() / 2.0 * margin
 	var distance := radius / sin(deg_to_rad(CAMERA_FOV) / 2.0)
 	var direction := Basis.from_euler(Vector3(deg_to_rad(CAMERA_PITCH), deg_to_rad(CAMERA_YAW), 0.0)) * Vector3.BACK
 	var center := bounds.get_center()

@@ -360,6 +360,20 @@ def sfx_spin():
     return (swish * pulses + tone) * np.sin(np.linspace(0, np.pi, len(t))) ** 0.8
 
 
+def sfx_portal():
+    """Portal da fase secreta: varredura que sobe girando e sininhos espaciais."""
+    rng = np.random.default_rng(31)  # semente própria: não mexe nos outros sons
+    t = timeline(0.9)
+    phase = 2 * np.pi * np.cumsum(180 * (1400 / 180) ** (t / 0.9)) / RATE
+    wobble = 0.6 + 0.4 * np.sin(2 * np.pi * 14 * t)
+    rise = (np.sin(phase) + 0.4 * np.sin(phase * 1.5)) * wobble * np.sin(np.pi * t / 0.9) ** 0.7
+    air = lowpass(rng.uniform(-1, 1, len(t)), 3000.0) * np.sin(np.pi * t / 0.9) ** 2
+    parts = [(rise * 0.6 + air * 0.5, 0.0)]
+    for i, note in enumerate((76, 83, 88, 95)):
+        parts.append((bell(midi_hz(note), 0.6, 0.22) * 0.35, 0.35 + i * 0.08))
+    return layer(parts)
+
+
 SFX = {
     "coin": sfx_coin,
     "jump": sfx_jump,
@@ -378,6 +392,7 @@ SFX = {
     "smash": sfx_smash,
     "apple": sfx_apple,
     "spin": sfx_spin,
+    "portal": sfx_portal,
 }
 
 
@@ -456,6 +471,66 @@ def build_music():
     return normalize(distort(normalize(out, 1.0) * 1.2, 1.3), 0.7)
 
 
+# ---------------------------------------------------------------- espaço
+# Tema da fase secreta: synthwave em lá menor, com arpejo, baixo pulsando e
+# melodia de sininhos. Cada compasso: (baixo, notas do acorde).
+SPACE_BPM = 132
+SPACE_BARS = [
+    (33, (57, 60, 64, 69)), (29, (57, 60, 65, 69)), (36, (55, 60, 64, 67)), (31, (55, 59, 62, 67)),
+] * 4
+# (batida de início, duração em batidas, nota MIDI), a partir do quinto compasso
+SPACE_LEAD = [
+    (16, 1.5, 76), (17.5, 0.5, 74), (18, 2, 72), (20, 1.5, 77), (21.5, 0.5, 76), (22, 2, 72),
+    (24, 1.5, 79), (25.5, 0.5, 76), (26, 2, 74), (28, 1, 74), (29, 1, 71), (30, 2, 67),
+    (48, 1, 81), (49, 1, 76), (50, 2, 84), (52, 1, 81), (53, 1, 77), (54, 2, 84),
+    (56, 1, 83), (57, 1, 79), (58, 2, 76), (60, 1, 79), (61, 1, 83), (62, 2, 86),
+]
+
+
+def synth(freq, seconds, cutoff, detune=0.004):
+    """Dois dentes de serra um pouco desafinados, com o agudo filtrado."""
+    t = timeline(seconds)
+    tone = np.zeros(len(t))
+    for ratio in (1 - detune, 1 + detune):
+        phase = freq * ratio * t
+        tone += 2 * (phase - np.floor(phase + 0.5))
+    return lowpass(tone * 0.5, cutoff)
+
+
+def build_space_music():
+    beat = 60.0 / SPACE_BPM
+    total = int(round(len(SPACE_BARS) * 4 * beat * RATE))
+    arp, bass, pad, drums, tune = (np.zeros(total) for _ in range(5))
+    for bar, (root, chord) in enumerate(SPACE_BARS):
+        start = bar * 4 * beat
+        for k in range(16):
+            # sobe e desce pelas notas do acorde, em semicolcheias
+            note = chord[(0, 1, 2, 3, 2, 1)[k % 6]] + (12 if k % 8 >= 4 else 0)
+            tone = synth(midi_hz(note), beat / 4 * 1.6, 3400)
+            mix_at(arp, tone * envelope(len(tone), 0.003, 0.09), start + k * beat / 4)
+        for k in range(8):
+            tone = synth(midi_hz(root + (12 if k % 2 else 0)), beat / 2 * 0.9, 650)
+            mix_at(bass, tone * envelope(len(tone), 0.004, 0.2, 0.35, release=0.02), start + k * beat / 2)
+        for note in chord[:3]:
+            tone = synth(midi_hz(note), 4 * beat, 1100, 0.007)
+            mix_at(pad, tone * envelope(len(tone), 0.25, 4 * beat, 0.8, release=0.3), start)
+        for k in range(4):
+            mix_at(drums, kick() * 0.85, start + k * beat)
+            mix_at(drums, hihat() * 0.3, start + (k + 0.5) * beat)
+            if k % 2:
+                mix_at(drums, snare() * 0.5, start + k * beat)
+        if bar % 8 == 0:
+            mix_at(drums, cymbal() * 0.3, start)
+    for at, length, note in SPACE_LEAD:
+        mix_at(tune, bell(midi_hz(note), length * beat + 0.4, 0.4), at * beat)
+    # eco de colcheia pontuada no arpejo e na melodia
+    delay = int(round(beat * 0.75 * RATE))
+    arp = arp + 0.35 * np.roll(arp, delay)
+    tune = tune + 0.4 * np.roll(tune, delay) + 0.16 * np.roll(tune, 2 * delay)
+    out = arp * 0.3 + bass * 0.55 + pad * 0.13 + drums * 0.5 + tune * 0.3
+    return normalize(np.tanh(normalize(out, 1.0) * 1.3), 0.7)
+
+
 # ---------------------------------------------------------------- chuva
 RAIN_SECONDS = 8.0  # duração do loop do barulho de chuva
 RAIN_CROSSFADE = 1.0  # segundos misturados na emenda do loop
@@ -508,6 +583,9 @@ def main():
         print("efeito:", os.path.relpath(path, ROOT))
     path = os.path.join(MUSIC_DIR, "corrida.ogg")
     write_ogg(path, build_music())
+    print("música:", os.path.relpath(path, ROOT))
+    path = os.path.join(MUSIC_DIR, "espaco.ogg")
+    write_ogg(path, build_space_music())
     print("música:", os.path.relpath(path, ROOT))
     path = os.path.join(AMBIENCE_DIR, "chuva.ogg")
     write_ogg(path, build_rain())

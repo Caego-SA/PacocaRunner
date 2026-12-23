@@ -1031,23 +1031,71 @@ def anim_slide(arm):
     finish_action(arm, act, 3)
 
 
+SIT_PITCH = 38  # graus que o tronco levanta quando ela está sentada
+SIT_DROP = 0.265  # quanto o quadril desce (m) para o bumbum encostar no chão
+
+
+def sit(arm, frame, k=1.0, squash=0.0, pitch=0.0, tilt=0.0, turn=0.0, ears=0.0, paws=0.0):
+    """Sentada no chão, tonta: bumbum apoiado, patas de trás abertas para a frente.
+
+    k: 0 = de pé, 1 = sentada. squash: afunda o tronco (m) ao cair sentada.
+    pitch, tilt, turn: cabeça para cima, para o lado e girando (graus).
+    ears: quanto as orelhas estão caídas (0 a 1). paws: levanta as patas da frente (graus).
+    """
+    body = SIT_PITCH * k
+    pose(arm, "hips", frame, (body, 0, 0), (0, 0, -SIT_DROP * k - squash))
+    pose(arm, "chest", frame, (-60 * squash, 0, 0))
+    pose(arm, "neck", frame, (-body * 0.45, tilt * 0.3, 0))
+    pose(arm, "head", frame, (-body * 0.4 + pitch, tilt * 0.7, turn))
+    for side, key in ((-1, "L"), (1, "R")):
+        # patas da frente apoiadas entre as de trás, um pouco abertas
+        pose(arm, "leg_front_upper." + key, frame, (-body * 0.95 + paws, 0, -side * 12 * k))
+        pose(arm, "leg_front_lower." + key, frame, (6 * k - paws * 0.4, 0, 0))
+        # patas de trás esticadas para a frente, com a sola aparecendo
+        pose(arm, "leg_back_upper." + key, frame, (42 * k, 0, -side * 32 * k))
+        pose(arm, "leg_back_lower." + key, frame, (8 * k, 0, 0))
+        pose(arm, "ear." + key, frame, (-18 * ears, side * 42 * ears, 0))
+    pose(arm, "tail", frame, (20 * k, 0, 0))
+
+
 def anim_crash(arm):
-    """Batida: cara de susto (olhos arregalados, língua para fora), patinhas para cima e
-    orelhas caídas (o jogo tomba a Paçoca de lado)."""
+    """Batida: susto (olhos arregalados, patas no ar), cai sentada e fica tonta.
+    O jogo dá o pulinho para trás (player.gd);
+    ela encosta no chão no quadro 10."""
     act = new_action(arm, "crash")
-    keys = [(0, 0.0), (6, 1.0), (15, 0.85)]
-    for f, k in keys:
-        legs(arm, f, 35 * k, 25 * k, -35 * k, -25 * k, (-20 * k, -10 * k), (20 * k, 10 * k))
-        pose(arm, "hips", f, (0, 0, 0))
-        pose(arm, "chest", f, (0, 0, 0))
-        pose(arm, "neck", f, (-10 * k, 0, 0))
-        pose(arm, "head", f, (0, 14 * k, 0))
-        pose(arm, "ear.L", f, (-30 * k, 0, 35 * k))
-        pose(arm, "ear.R", f, (-30 * k, 0, -35 * k))
-        pose(arm, "tail", f, (-20 * k, 0, 0))
-        face(arm, f, lids=LID_WIDE * min(1.0, k * 1.5), tongue=(20 * k, 0, -25 * k), tongue_out=0.035 * k,
-             flap=(20 * k, 10 * k))
+    keys = [
+        # quadro, sentada, afunda, cabeça (cima, lado), orelhas, patas da frente, pálpebras, língua para fora, bandana
+        (0, 0.0, 0.0, -10, 0, 0.0, 0, LID_WIDE, 0.0, 0),
+        (4, 0.55, -0.05, 16, -6, 0.25, 55, LID_WIDE, 0.015, 40),
+        (8, 0.95, -0.02, 8, -4, 0.35, 40, LID_WIDE, 0.02, 45),
+        (11, 1.0, 0.045, -14, 6, 1.1, 0, -60, 0.035, 0),
+        (14, 1.0, -0.015, 6, 12, 0.5, 6, -20, 0.03, 18),
+        (18, 1.0, 0.0, *DAZED_START),
+    ]
+    for f, k, squash, pitch, tilt, ears, paws, lids, tongue, flap in keys:
+        sit(arm, f, k, squash, pitch, tilt, 0.0, ears, paws)
+        face(arm, f, lids=lids, tongue=(400 * tongue, 0, 0), tongue_out=tongue, flap=(flap, 0))
     finish_action(arm, act, 4)
+
+
+# Fim da batida e começo da tontura, para uma emendar na outra:
+# cabeça (cima, lado), orelhas, patas, pálpebras, língua para fora, bandana
+DAZED_START = (4, 14, 0.8, 0, -34, 0.03, 5)
+
+
+def anim_dazed(arm):
+    """Sentada e tonta, em ciclo: a cabeça balança em roda, de olhos meio fechados
+    e língua de fora: 48 quadros."""
+    act = new_action(arm, "dazed")
+    pitch, tilt, ears, paws, lids, tongue, flap = DAZED_START
+    frames = 48
+    for f in range(0, frames + 1, 2):
+        t = 2 * math.pi * f / frames
+        sit(arm, f, 1.0, 0.006 * math.sin(2 * t), pitch + 5 * math.sin(t), tilt * math.cos(t), 6 * math.sin(t),
+            ears + 0.12 * math.sin(t), paws)
+        face(arm, f, lids=lids + blink(f, 26, 8) * 0.6, tongue=(400 * tongue, 10 * math.sin(t), 0),
+             tongue_out=tongue, flap=(flap, 4 * math.sin(t)))
+    finish_action(arm, act, 5)
 
 
 # ---------------------------------------------------------------- principal
@@ -1093,6 +1141,7 @@ def main():
     anim_jump(arm)
     anim_slide(arm)
     anim_crash(arm)
+    anim_dazed(arm)
     export(arm)
     print("ok:", GLB_PATH)
 

@@ -9,13 +9,21 @@ const MSG_GAME_OVER := "%s\n%s\n\nPontos: %d · Recorde: %d\nDistância: %d m%s\
 const SPEED_LINES_FADE := 0.35 ## segundos para os riscos do turbo aparecerem ou sumirem
 const RAIN_FADE := 2.5 ## segundos para a chuva na tela aparecer ou sumir
 const MSG_BANK := "Biscoitos guardados: %d"
-const MSG_SHIELD := "Patinete: %d"
+const MSG_SHIELD := "Escudo: %d"
 const MSG_TOAST_WORD := "Nova palavra no álbum: %s"
 const MSG_TOAST_PAGE := "Página %s completa! +%d biscoitos"
-const MSG_TOAST_SHIELD := "O patinete salvou a Paçoca!"
+const MSG_TOAST_SHIELD := "O escudo salvou a Paçoca!"
 const MSG_TOAST_TURBO := "Largada turbo!"
 const MSG_TOAST_SPIN := "Super giro! Toque para rolar"
 const MSG_LIFE_LOST := "%s\n\nPerdeu uma vida!\n%s\n\nVoltando um pouquinho..."
+const MSG_SPACE_ENTER := "Fase secreta!"
+const MSG_SPACE_DISTANCE := "%d/%d m"
+const MSG_SPACE_FAILED := "%s\n\nDe volta para a cidade..."
+const MSG_SPACE_DONE := "Fase secreta completa!"
+const MSG_SPACE_PRIZE := "Fase secreta completa!\nVocê ganhou: %s"
+## Clarão da ida e da volta do espaço.
+const FLASH_COLOR := Color(0.93, 0.85, 1.0)
+const FLASH_TIME := 0.7
 const MSG_LIVES_LEFT_ONE := "Só falta 1 vida"
 const MSG_LIVES_LEFT := "Faltam %d vidas"
 const LIVES_TOP := 182.0 ## altura da pílula das vidas (embaixo da de palavras)
@@ -23,6 +31,8 @@ const LIVES_RIGHT := 24.0 ## distância da pílula das vidas até a borda direit
 const HEART_SIZE := Vector2(34.0, 30.0)
 const HEART_FULL := Color("#FF5A7A")
 const HEART_EMPTY := Color(1, 1, 1, 0.25)
+const SHIELD_TOP := 668.0 ## embaixo das pílulas de ímã, turbo e super giro
+const TOAST_TOP := 450.0 ## embaixo do quadro do desafio
 const TOAST_TIME := 2.2 ## segundos que o aviso fica na tela
 const MENU_BUTTONS_BOTTOM := 150.0 ## distância dos botões do menu até a base da tela
 const SHOP_SCENE := preload("res://scenes/Shop.tscn")
@@ -35,6 +45,7 @@ const MSG_RECORDS := "Recorde: %d · Palavras: %d"
 const MSG_DISTANCE := "%d m"
 const MSG_WRONG := "Ops! O certo é %s."
 const HINT_ASK := "Complete a palavra"
+const HINT_SOLVE := "Quanto é?"
 const HINT_RIGHT := "Isso! +%d"
 const HINT_WRONG := "O certo é"
 const COLOR_WORD := Color(1, 1, 1)
@@ -49,6 +60,7 @@ const END_REASONS := {
 	"fall": "A Paçoca caiu no canal!",
 	"pit": "A Paçoca caiu num buraco!",
 	"wrong": "Portão errado!",
+	"space": "A Paçoca saiu flutuando pelo espaço!",
 }
 
 @onready var _score_label: Label = %ScoreLabel
@@ -84,6 +96,7 @@ var _shop: Control
 var _album: Control
 var _options: Control
 var _credits: Control
+var _flash: ColorRect
 var _lives_pill: PanelContainer
 var _hearts: Array[Control] = []
 
@@ -123,6 +136,12 @@ func _ready() -> void:
 	SaveManager.shop_changed.connect(_update_shield_label)
 	SaveManager.album_word_added.connect(_on_album_word_added)
 	GameState.shield_used.connect(_show_toast.bind(MSG_TOAST_SHIELD))
+	_build_flash()
+	GameState.space_entered.connect(_on_space_entered)
+	GameState.space_ended.connect(_on_space_ended)
+	GameState.space_left.connect(_on_space_left)
+	GameState.space_distance_changed.connect(_on_space_distance_changed)
+	SaveManager.accessory_unlocked.connect(_on_accessory_unlocked)
 	_on_bank_changed(SaveManager.bank)
 	_on_state_changed(GameState.state)
 
@@ -140,6 +159,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		GameState.toggle_pause()
 		get_viewport().set_input_as_handled()
+
+
+## Botão Voltar do Android: fecha a tela aberta, pausa a corrida ou, se não tem
+## mais nada para fechar, sai do jogo.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	for overlay in [_shop, _album, _options]:
+		if overlay.visible:
+			overlay.close()
+			return
+	match GameState.state:
+		GameState.State.RUNNING:
+			GameState.toggle_pause()
+		GameState.State.RESPAWNING:
+			pass
+		_:
+			get_tree().quit()
 
 
 func _on_score_changed(score: int) -> void:
@@ -196,7 +233,7 @@ func _on_biome_changed(biome: int) -> void:
 
 
 func _on_challenge_shown(challenge: WordBank.Challenge) -> void:
-	_show_challenge(HINT_ASK, COLOR_HINT, challenge.display(), COLOR_WORD)
+	_show_challenge(HINT_ASK if challenge.is_word() else HINT_SOLVE, COLOR_HINT, challenge.display(), COLOR_WORD)
 
 
 func _on_challenge_answered(challenge: WordBank.Challenge, correct: bool) -> void:
@@ -291,6 +328,58 @@ func _on_life_lost(reason: String, lives_left: int) -> void:
 	tween.tween_property(_lives_pill, "scale", Vector2.ONE, POP_TIME * 2.0)
 
 
+## Entrou no portal: clarão e, se havia uma palavra na tela, ela espera a volta.
+func _on_space_entered() -> void:
+	_flash_screen()
+	_challenge_panel.hide()
+	_show_toast(MSG_SPACE_ENTER)
+
+
+func _on_space_ended(completed: bool, reason: String) -> void:
+	if completed:
+		_show_toast(MSG_SPACE_DONE)
+	else:
+		var cause: String = END_REASONS.get(reason, "")
+		if reason == "wrong" and not _missed_word.is_empty():
+			cause = MSG_WRONG % _missed_word
+		_challenge_panel.hide()
+		_show_message(MSG_SPACE_FAILED % cause)
+
+
+func _on_space_left() -> void:
+	_flash_screen()
+	_message_panel.visible = false
+	_challenge_panel.hide()
+	if GameState.challenge != null:
+		_on_challenge_shown(GameState.challenge)
+
+
+func _on_space_distance_changed(meters: int) -> void:
+	_distance_label.text = MSG_SPACE_DISTANCE % [meters, int(SpacePath.LENGTH)]
+
+
+func _on_accessory_unlocked(id: StringName) -> void:
+	_show_toast(MSG_SPACE_PRIZE % ShopCatalog.title(id))
+
+
+func _build_flash() -> void:
+	_flash = ColorRect.new()
+	_flash.color = FLASH_COLOR
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.hide()
+	add_child(_flash)
+	move_child(_flash, 0) # por baixo dos números e avisos
+
+
+func _flash_screen() -> void:
+	_flash.modulate.a = 1.0
+	_flash.show()
+	var tween := create_tween()
+	tween.tween_property(_flash, "modulate:a", 0.0, FLASH_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_callback(_flash.hide)
+
+
 func _on_lives_changed(lives: int) -> void:
 	for i in _hearts.size():
 		_hearts[i].set_meta(&"full", i < lives)
@@ -338,7 +427,7 @@ func _show_message(text: String) -> void:
 
 
 ## Botões do menu e do fim da corrida (Loja, Jogar, Álbum, Opções, Créditos), biscoitos
-## guardados, contador de patinetes, aviso rápido, e as telas da loja, do álbum, das opções
+## guardados, contador de escudos, aviso rápido, e as telas da loja, do álbum, das opções
 ## e dos créditos.
 func _build_menu() -> void:
 	_menu_box = VBoxContainer.new()
@@ -376,7 +465,7 @@ func _build_menu() -> void:
 	_shield_label = UiStyle.label("", 22, true)
 	_shield_label.add_theme_color_override("font_outline_color", UiStyle.NAVY)
 	_shield_label.add_theme_constant_override("outline_size", 8)
-	_shield_label.position = Vector2(24.0, 290.0)
+	_shield_label.position = Vector2(24.0, SHIELD_TOP)
 	add_child(_shield_label)
 
 	_toast = UiStyle.label("", 28, true, UiStyle.TEXT_SOFT)
@@ -385,7 +474,7 @@ func _build_menu() -> void:
 	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.offset_top = 330.0
+	_toast.offset_top = TOAST_TOP
 	_toast.hide()
 	add_child(_toast)
 

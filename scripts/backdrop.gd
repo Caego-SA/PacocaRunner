@@ -5,6 +5,8 @@ extends Node3D
 ## prédios com janelas acesas, estrelas e a noite (céu, neblina e luz da lua).
 ## No calçadão com chuva: o fundo do calçadão com céu nublado, neblina mais
 ## perto, sol fraco e a rua molhada (rain_amount no toon).
+## Na fase secreta: o fundo do espaço (SpaceBackdrop), que acompanha a Paçoca
+## também na altura e troca na hora, sem afundar.
 ## Acompanha a Paçoca só em X e Z, para ficar sempre longe e nunca ser
 ## alcançado. Troca de cenário com o sinal biome_changed do GameState: um
 ## fundo afunda e o outro sobe, e o céu escurece ou clareia junto.
@@ -45,6 +47,7 @@ const SKYLINE_DISTANCE := 210.0
 const SKYLINE_SCALE := 1.15
 ## Estrelas: pontinhos sem luz nem neblina numa cúpula longe da câmera.
 const STAR_COUNT := 260
+const SPACE_STAR_COUNT := 700
 const STAR_RADIUS := 380.0
 const STAR_SIZE := Vector2(0.7, 1.6)
 const STAR_MIN_ELEVATION := deg_to_rad(14.0)
@@ -65,6 +68,12 @@ const RAIN_FOG_END := 170.0
 const RAIN_LIGHT_COLOR := Color(0.86, 0.9, 0.96)
 const RAIN_LIGHT_ENERGY := 0.5
 const FLOOR_COLOR_RAIN := Color(0.27, 0.4, 0.47)
+## Espaço: neblina roxa e luz clara, para a Paçoca não sumir no escuro.
+const SPACE_FOG := Color(0.13, 0.05, 0.3)
+const SPACE_FOG_END := 420.0
+const SPACE_LIGHT_COLOR := Color(1.0, 0.93, 1.0)
+const SPACE_LIGHT_ENERGY := 0.95
+const SPACE_NIGHT := 0.25
 const SWAP_TIME := 4.0 ## segundos da troca de fundo
 const SWAP_DEPTH := 120.0 ## quanto o fundo que sai afunda
 
@@ -72,6 +81,9 @@ var _floor_material: ShaderMaterial
 var _town: Node3D
 var _forest: Node3D
 var _city: Node3D
+var _space: SpaceBackdrop
+var _floor: MeshInstance3D
+var _biome: int = PatternGenerator.Biome.TOWN
 ## Fundo de cada cenário (PatternGenerator.Biome -> Node3D).
 var _backdrops: Dictionary = {}
 var _sky: ProceduralSkyMaterial
@@ -93,6 +105,7 @@ func _ready() -> void:
 	water.position.y = RIVER_LEVEL
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
+	_floor = water
 
 	_town = Node3D.new()
 	add_child(_town)
@@ -126,19 +139,31 @@ func _ready() -> void:
 		_add(_city, SceneryKit.SKYLINE, Transform3D(skyline_basis, direction * SKYLINE_DISTANCE + Vector3(0.0, RIVER_LEVEL, 0.0)))
 	_city.add_child(_make_stars())
 
+	_space = SpaceBackdrop.new()
+	add_child(_space)
+	_space.add_child(_make_stars(SPACE_STAR_COUNT, -PI / 2.0))
+
 	_backdrops = {
 		PatternGenerator.Biome.TOWN: _town,
 		PatternGenerator.Biome.FOREST: _forest,
 		PatternGenerator.Biome.CITY: _city,
+		PatternGenerator.Biome.SPACE: _space,
 	}
 	_read_moods()
 	_apply_biome(GameState.biome, false)
-	GameState.biome_changed.connect(_apply_biome.bind(true))
+	GameState.biome_changed.connect(_on_biome_changed)
 
 
 func _process(_delta: float) -> void:
 	if target:
-		global_position = Vector3(target.global_position.x, 0.0, target.global_position.z)
+		var height := target.global_position.y if _biome == PatternGenerator.Biome.SPACE else 0.0
+		global_position = Vector3(target.global_position.x, height, target.global_position.z)
+
+
+## Para o espaço e de volta, a troca é de uma vez (o clarão do Hud cobre).
+func _on_biome_changed(biome: int) -> void:
+	var teleport := biome == PatternGenerator.Biome.SPACE or _biome == PatternGenerator.Biome.SPACE
+	_apply_biome(biome, not teleport)
 
 
 func _add(parent: Node3D, prop: StringName, prop_transform: Transform3D) -> MeshInstance3D:
@@ -168,8 +193,9 @@ func _make_waterfall(size: Vector2, center: Vector3) -> MeshInstance3D:
 	return water
 
 
-## Estrelas espalhadas numa cúpula acima do horizonte (uma MultiMesh só).
-func _make_stars() -> MultiMeshInstance3D:
+## Estrelas espalhadas numa cúpula acima do horizonte (uma MultiMesh só). No
+## espaço, em volta toda.
+func _make_stars(count: int = STAR_COUNT, min_elevation: float = STAR_MIN_ELEVATION) -> MultiMeshInstance3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = STAR_SEED
 	var quad := QuadMesh.new()
@@ -182,10 +208,10 @@ func _make_stars() -> MultiMeshInstance3D:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = quad
-	multi.instance_count = STAR_COUNT
-	for i in STAR_COUNT:
+	multi.instance_count = count
+	for i in count:
 		var yaw := rng.randf() * TAU
-		var elevation := asin(lerpf(sin(STAR_MIN_ELEVATION), 1.0, rng.randf()))
+		var elevation := asin(lerpf(sin(min_elevation), 1.0, rng.randf()))
 		var direction := Vector3(cos(elevation) * sin(yaw), sin(elevation), -cos(elevation) * cos(yaw))
 		var size := rng.randf_range(STAR_SIZE.x, STAR_SIZE.y)
 		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), direction * STAR_RADIUS))
@@ -232,7 +258,14 @@ func _read_moods() -> void:
 		"fog": RAIN_FOG, "fog_end": RAIN_FOG_END, "light_color": RAIN_LIGHT_COLOR,
 		"light_energy": RAIN_LIGHT_ENERGY, "rain": 1.0, "floor": FLOOR_COLOR_RAIN,
 	}, true)
+	var space := day.duplicate()
+	space.merge({
+		"top": NIGHT_SKY_TOP, "horizon": SPACE_FOG, "ground_bottom": NIGHT_SKY_TOP,
+		"fog": SPACE_FOG, "fog_end": SPACE_FOG_END, "light_color": SPACE_LIGHT_COLOR,
+		"light_energy": SPACE_LIGHT_ENERGY, "night": SPACE_NIGHT,
+	}, true)
 	_moods = {
+		PatternGenerator.Biome.SPACE: space,
 		PatternGenerator.Biome.TOWN: day,
 		PatternGenerator.Biome.FOREST: forest,
 		PatternGenerator.Biome.CITY: night,
@@ -269,6 +302,8 @@ func _blend_mood(t: float, from: Dictionary, to: Dictionary) -> void:
 
 
 func _apply_biome(biome: int, animate: bool) -> void:
+	_biome = biome
+	_floor.visible = biome != PatternGenerator.Biome.SPACE
 	var showing: Node3D = _backdrops.get(PatternGenerator.scenery_of(biome), _town)
 	var mood: Dictionary = _moods.get(biome, _moods[PatternGenerator.Biome.TOWN])
 	if _mood_tween:

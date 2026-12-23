@@ -17,6 +17,10 @@ const TAB_HINTS := {
 const MSG_LEVEL := "Nível %d de %d"
 const MSG_STOCK := "Você tem %d"
 const MSG_WEARING := "Usando"
+## Adereço secreto ainda não ganho: aparece sem nome, com uma pista.
+const MSG_SECRET_TITLE := "???"
+const MSG_SECRET_HINT := "Dizem que uma caçamba do centro esconde um segredo..."
+const MSG_SECRET_BUTTON := "Secreto"
 const ICON_SIZE := 104.0
 const ACCESSORY_ICON_SIZE := 150.0
 const COIN_ICON_SIZE := 40.0
@@ -70,8 +74,8 @@ func _ready() -> void:
 
 
 func open() -> void:
-	_refresh()
 	show()
+	_refresh()
 	GameState.set_menu_overlay(true)
 
 
@@ -99,7 +103,8 @@ func _on_tab(kind: int) -> void:
 
 
 func _refresh() -> void:
-	if not is_inside_tree():
+	# fechada não precisa remontar: gastar um item na corrida não pode engasgar o jogo
+	if not visible:
 		return
 	_bank_label.text = "%d" % SaveManager.bank
 	for child in _tabs.get_children():
@@ -162,6 +167,7 @@ func _make_accessory_grid() -> Control:
 		if ShopCatalog.kind_of(id) != ShopCatalog.Kind.ACCESSORY:
 			continue
 		var wearing := SaveManager.accessory == id
+		var secret := ShopCatalog.is_secret(id) and not SaveManager.owns(id)
 		var style := UiStyle.box(UiStyle.CARD, 22, 12.0)
 		if wearing:
 			style.border_color = CARD_EQUIPPED
@@ -172,17 +178,18 @@ func _make_accessory_grid() -> Control:
 		var column := VBoxContainer.new()
 		column.add_theme_constant_override("separation", 6)
 		card.add_child(column)
-		var icon := _icon(id, ACCESSORY_ICON_SIZE)
+		var icon := _secret_icon(ACCESSORY_ICON_SIZE) if secret else _icon(id, ACCESSORY_ICON_SIZE)
 		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		column.add_child(icon)
-		var name_label := UiStyle.label(ShopCatalog.title(id), 26, true)
+		var name_label := UiStyle.label(MSG_SECRET_TITLE if secret else ShopCatalog.title(id), 26, true)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(name_label)
 		if wearing:
 			var badge := UiStyle.pill(MSG_WEARING, 18, CARD_EQUIPPED)
 			badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			column.add_child(badge)
-		var description := UiStyle.label(ShopCatalog.description(id), 18, false, UiStyle.TEXT_DIM)
+		var description := UiStyle.label(MSG_SECRET_HINT if secret else ShopCatalog.description(id), 18, false, UiStyle.TEXT_DIM)
 		description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(description)
@@ -199,6 +206,18 @@ func _icon(id: StringName, size: float) -> Control:
 	back.add_theme_stylebox_override("panel", UiStyle.box(ICON_BACK, int(size / 2.0), 0.0))
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.add_child(ShopPreview.build(id, size))
+	return back
+
+
+## Fundo redondo com uma interrogação, para o adereço secreto.
+func _secret_icon(size: float) -> Control:
+	var back := PanelContainer.new()
+	back.custom_minimum_size = Vector2(size, size)
+	back.add_theme_stylebox_override("panel", UiStyle.box(ICON_BACK, int(size / 2.0), 0.0))
+	var mark := UiStyle.label("?", 84, true, UiStyle.TEXT_SOFT)
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	back.add_child(mark)
 	return back
 
 
@@ -223,6 +242,11 @@ func _make_action(id: StringName) -> Button:
 		toggle.custom_minimum_size = PRICE_BUTTON_SIZE
 		toggle.pressed.connect(_on_equip.bind(&"" if wearing else id))
 		return toggle
+	if ShopCatalog.is_secret(id):
+		var locked := UiStyle.button(MSG_SECRET_BUTTON, 24)
+		locked.custom_minimum_size = PRICE_BUTTON_SIZE
+		locked.disabled = true
+		return locked
 	var cost := SaveManager.price_of(id)
 	if cost < 0:
 		var done := UiStyle.button("Máximo" if ShopCatalog.kind_of(id) == ShopCatalog.Kind.UPGRADE else "Cheio", 24)

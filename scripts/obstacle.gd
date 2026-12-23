@@ -19,6 +19,7 @@ const HIGH_BOTTOM := 0.8 ## altura do vão embaixo do obstáculo alto
 ## Carrinho de feira: anda na direção da Paçoca.
 const SIZE_CART := Vector3(1.6, 1.4, 2.0)
 const CART_SPEED := 5.0 ## m/s a mais que a pista
+const CART_TRAVEL := 6.0 ## metros que ele anda, para nunca sair do trecho dele
 
 ## Buraco no chão: pular. Contorno irregular, gerado para cada buraco.
 const PIT_RADIUS := Vector2(1.02, 0.85) ## meia largura (X) e meio comprimento (Z)
@@ -61,12 +62,20 @@ const COLOR_HIVE := Color("#F2B33D")
 const COLOR_HIVE_DARK := Color("#C98A22")
 const COLOR_ROPE := Color("#8A6A45")
 
+## Espiral do portal, no lugar do adesivo de reciclagem da caçamba (discreta).
+const PORTAL_SIZE := 0.58
+const PORTAL_POSITION := Vector3(0.0, 0.85, 0.56)
+const PORTAL_ENERGY := 0.3
+
 ## Encolhe a colisão na largura e profundidade para a batida parecer justa.
 const HIT_FORGIVENESS := 0.85
 
 var kind: int = PatternGenerator.Obstacle.BLOCK
 var lane := 1
+## Caçamba com a espiral: acertar nela leva para a fase secreta no espaço.
+var is_portal := false
 var _smashed := false
+var _cart_travel_left := CART_TRAVEL
 
 @onready var _mesh: MeshInstance3D = $Mesh
 @onready var _shape: CollisionShape3D = $Shape
@@ -108,9 +117,17 @@ func setup(new_kind: int, new_lane: int, biome: int = PatternGenerator.Biome.TOW
 	_shape.shape = shape
 	_shape.position.y = bottom + size.y / 2.0
 
-	set_physics_process(kind == PatternGenerator.Obstacle.CART)
+	set_physics_process(false) # o carrinho só anda depois de start_cart()
 	if ride == &"boat":
 		_mesh.position.y -= FLOAT_SINK
+
+
+## Esta caçamba esconde o portal da fase secreta.
+func add_portal() -> void:
+	is_portal = true
+	var portal := SpaceTrack.make_portal(PORTAL_SIZE, PORTAL_ENERGY)
+	portal.position = PORTAL_POSITION
+	_mesh.add_child(portal)
 
 
 ## A Paçoca passou com a cenoura: o obstáculo sai voando girando e some.
@@ -135,8 +152,19 @@ func smash() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if GameState.state == GameState.State.RUNNING:
-		position.z += CART_SPEED * delta
+	if GameState.state != GameState.State.RUNNING:
+		return
+	var step := minf(CART_SPEED * delta, _cart_travel_left)
+	position.z += step
+	_cart_travel_left -= step
+	if _cart_travel_left <= 0.0:
+		set_physics_process(false)
+
+
+## A Paçoca está chegando: o carrinho começa a vir na direção dela.
+func start_cart() -> void:
+	if kind == PatternGenerator.Obstacle.CART and not _smashed:
+		set_physics_process(true)
 
 
 ## Colmeia pendurada sobre o vale da tirolesa: desviar trocando de faixa.

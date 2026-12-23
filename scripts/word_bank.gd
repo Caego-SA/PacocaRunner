@@ -59,7 +59,7 @@ const WORDS := [
 	["_eleia", "g", "j", "r"],
 	["ti_ela", "g", "j", "r"],
 	["_anela", "j", "g", "z"],
-	["lo_a", "j", "g", "s"],
+	["lo_a", "j", "z", "s"],
 	["ca_u", "j", "g", "r"],
 	["_acaré", "j", "g", "r"],
 	["an_o", "j", "g", "s"],
@@ -122,6 +122,14 @@ class Challenge:
 	## Palavra completa, em maiúsculas.
 	func full_word() -> String:
 		return pattern.replace(BLANK, answer).to_upper()
+
+	## O que a dica falada lê.
+	func spoken() -> String:
+		return full_word().to_lower()
+
+	## Conta como palavra certa (recorde e álbum)? As contas de tabuada, não.
+	func is_word() -> bool:
+		return true
 
 
 var rng: RandomNumberGenerator

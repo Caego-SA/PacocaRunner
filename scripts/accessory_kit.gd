@@ -1,36 +1,53 @@
 class_name AccessoryKit
 extends RefCounted
-## Monta os adereços da loja (óculos, laço, chapéus, coroa) com peças simples
-## e o material toon. As medidas estão no espaço do modelo da Paçoca (em pé,
-## olhando para -Z); a Paçoca prende o resultado no osso da cabeça.
-## Também monta o barquinho e a roldana da tirolesa dos trechos especiais.
+## Monta por código os objetos com o material toon: os adereços da loja (as
+## formas ficam no Headwear; a Paçoca prende o resultado no osso da cabeça), o
+## barquinho e a roldana dos trechos especiais e as miniaturas dos itens.
 
+const GLASS_SHADER := preload("res://shaders/glass.gdshader")
 const TOON := preload("res://materials/toon_carrot.tres")
-const HEAD_TOP := Vector3(0.0, 1.1, -0.42) ## alto da cabeça, entre as orelhas
-const EYE_HEIGHT := 0.965
-const EYE_X := 0.15
-const FACE_FRONT := -0.63 ## frente dos olhos
 ## Onde a cenoura fica na miniatura da largada turbo, ao lado da bandeira.
 const START_FLAG_CARROT := Vector3(0.32, 0.25, 0.1)
+## Contorno do escudo da loja.
+const SHIELD_HALF_WIDTH := 0.36
+const SHIELD_TOP := 0.36
+const SHIELD_BOTTOM := -0.5
+const SHIELD_TOP_DIP := 0.03 ## quanto o topo sobe entre o meio e o canto
+const SHIELD_TAPER := 2.4 ## maior = lados mais retos antes da ponta
+const SHIELD_STEPS := 10 ## pontos por trecho do contorno
+const SHIELD_RINGS := 4 ## anéis da frente abaulada
+const SHIELD_PAW_Z := 0.235
 
 static var _materials: Dictionary = {}
 
 
+## Adereço da cabeça: uma malha só, com a cor nos vértices (ver Headwear).
 static func build(id: StringName) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Accessory"
-	match id:
-		ShopCatalog.SUNGLASSES:
-			_sunglasses(root)
-		ShopCatalog.BOW:
-			_bow(root)
-		ShopCatalog.PARTY_HAT:
-			_party_hat(root)
-		ShopCatalog.STRAW_HAT:
-			_straw_hat(root)
-		ShopCatalog.FLOWER_CROWN:
-			_flower_crown(root)
+	var mesh := Headwear.mesh(id)
+	if mesh != null:
+		add_mesh(root, mesh, Color.WHITE, Vector3.ZERO).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if id == ShopCatalog.ASTRONAUT_HELMET:
+		root.add_child(_helmet_glass())
 	return root
+
+
+## Bolha de vidro do capacete de astronauta (o resto dele está no Headwear).
+static func _helmet_glass() -> MeshInstance3D:
+	var bubble := SphereMesh.new()
+	bubble.radius = Headwear.HELMET_RADIUS
+	bubble.height = Headwear.HELMET_RADIUS * 2.0
+	bubble.radial_segments = 32
+	bubble.rings = 16
+	var glass := ShaderMaterial.new()
+	glass.shader = GLASS_SHADER
+	var instance := MeshInstance3D.new()
+	instance.mesh = bubble
+	instance.material_override = glass
+	instance.position = Headwear.HELMET_CENTER
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return instance
 
 
 static func material(color: Color) -> Material:
@@ -80,65 +97,6 @@ static func box(size: Vector3) -> BoxMesh:
 	return mesh
 
 
-static func _sunglasses(root: Node3D) -> void:
-	var frame := Color("#2A2230")
-	var lens := Color("#3B3F7A")
-	for side in [-1.0, 1.0]:
-		var center := Vector3(side * EYE_X, EYE_HEIGHT, FACE_FRONT)
-		add_mesh(root, cylinder(0.085, 0.085, 0.03, 20), frame, center, Vector3(PI / 2.0, 0.0, 0.0))
-		add_mesh(root, cylinder(0.07, 0.07, 0.035, 20), lens, center + Vector3(0, 0, -0.004), Vector3(PI / 2.0, 0.0, 0.0))
-		# haste indo para trás da orelha
-		add_mesh(root, box(Vector3(0.02, 0.02, 0.2)), frame, Vector3(side * 0.24, EYE_HEIGHT + 0.01, FACE_FRONT + 0.1), Vector3(0.0, side * 0.5, 0.0))
-	add_mesh(root, box(Vector3(0.1, 0.022, 0.022)), frame, Vector3(0.0, EYE_HEIGHT + 0.03, FACE_FRONT + 0.01))
-
-
-static func _bow(root: Node3D) -> void:
-	var pink := Color("#F25C9A")
-	var center := HEAD_TOP + Vector3(-0.07, 0.03, -0.06)
-	for side in [-1.0, 1.0]:
-		# duas alças achatadas, abrindo para cima, e as pontinhas caindo
-		add_mesh(root, sphere(0.06), pink, center + Vector3(side * 0.075, 0.012, 0.0), Vector3(0.0, 0.0, side * 0.35), Vector3(1.4, 1.0, 0.55))
-		add_mesh(root, sphere(0.03), pink.darkened(0.08), center + Vector3(side * 0.04, -0.05, 0.0), Vector3(0.0, 0.0, -side * 0.5), Vector3(0.8, 1.6, 0.5))
-	add_mesh(root, sphere(0.035), pink.darkened(0.15), center)
-
-
-static func _party_hat(root: Node3D) -> void:
-	var base := HEAD_TOP + Vector3(0.0, 0.02, 0.0)
-	var colors := [Color("#4FB3E8"), Color("#FFD24A"), Color("#F25C9A")]
-	var height := 0.36
-	var bands := 3
-	for i in bands:
-		var t0 := float(i) / bands
-		var t1 := float(i + 1) / bands
-		var radius := 0.13
-		add_mesh(root, cylinder(radius * (1.0 - t1), radius * (1.0 - t0), height / bands), colors[i % colors.size()],
-			base + Vector3(0.0, height * (t0 + t1) / 2.0, 0.0))
-	add_mesh(root, sphere(0.05), Color("#FFFFFF"), base + Vector3(0.0, height + 0.03, 0.0))
-
-
-static func _straw_hat(root: Node3D) -> void:
-	var straw := Color("#E8C46A")
-	var base := HEAD_TOP + Vector3(0.0, 0.03, 0.02)
-	var tilt := Vector3(-0.15, 0.0, 0.0)
-	add_mesh(root, cylinder(0.34, 0.34, 0.025, 24), straw, base, tilt)
-	add_mesh(root, cylinder(0.14, 0.17, 0.16, 20), straw.darkened(0.05), base + Vector3(0.0, 0.08, 0.012), tilt)
-	add_mesh(root, cylinder(0.172, 0.172, 0.04, 20), Color("#D93F3F"), base + Vector3(0.0, 0.03, 0.004), tilt)
-
-
-static func _flower_crown(root: Node3D) -> void:
-	var colors := [Color("#B48CE0"), Color("#E58CC0"), Color("#FFFFFF"), Color("#9C7AD6"), Color("#F2A6CF")]
-	var center := HEAD_TOP + Vector3(0.0, -0.02, -0.02)
-	var count := 11
-	for i in count:
-		var angle := TAU * i / count
-		var spot := center + Vector3(cos(angle) * 0.2, 0.0, sin(angle) * 0.17)
-		add_mesh(root, sphere(0.05), colors[i % colors.size()], spot)
-		add_mesh(root, sphere(0.022), Color("#FFE27A"), spot + Vector3(0.0, 0.04, 0.0))
-	for i in 6:
-		var angle := TAU * (i + 0.5) / 6.0
-		add_mesh(root, sphere(0.035), Color("#5C9A45"), center + Vector3(cos(angle) * 0.21, -0.02, sin(angle) * 0.18), Vector3.ZERO, Vector3(1.0, 0.5, 1.6))
-
-
 ## Barquinho do canal: casco vermelho e branco, os pés da Paçoca no convés (y = 0).
 static func build_boat() -> Node3D:
 	var root := Node3D.new()
@@ -166,23 +124,89 @@ static func build_pulley(hang: float) -> Node3D:
 	return root
 
 
-## Patinete da loja (miniatura do item que aguenta uma batida).
-static func build_scooter() -> Node3D:
+## Escudo da loja (miniatura do item que aguenta uma batida): borda dourada,
+## campo azul abaulado e a pata da Paçoca no meio, de frente para +Z.
+static func build_shield() -> Node3D:
 	var root := Node3D.new()
-	root.name = "Scooter"
-	var body := Color("#4FB3E8")
-	var dark := Color("#2A2230")
-	var grip := Color("#FF9F1C")
-	add_mesh(root, box(Vector3(0.24, 0.07, 0.7)), body, Vector3(0.0, 0.13, 0.0))
-	for z in [-0.33, 0.33]:
-		add_mesh(root, cylinder(0.11, 0.11, 0.09, 18), dark, Vector3(0.0, 0.11, z), Vector3(0.0, 0.0, PI / 2.0))
-		add_mesh(root, cylinder(0.05, 0.05, 0.095, 12), Color("#E6E9EE"), Vector3(0.0, 0.11, z), Vector3(0.0, 0.0, PI / 2.0))
-	# coluna inclinada até o guidão
-	add_mesh(root, cylinder(0.045, 0.045, 0.7, 10), body.darkened(0.1), Vector3(0.0, 0.47, -0.38), Vector3(-0.12, 0.0, 0.0))
-	add_mesh(root, cylinder(0.035, 0.035, 0.4, 10), dark, Vector3(0.0, 0.82, -0.42), Vector3(0.0, 0.0, PI / 2.0))
-	for side in [-1.0, 1.0]:
-		add_mesh(root, cylinder(0.05, 0.05, 0.12, 10), grip, Vector3(side * 0.2, 0.82, -0.42), Vector3(0.0, 0.0, PI / 2.0))
+	root.name = "Shield"
+	var gold := Color("#FFC53D")
+	var blue := Color("#3E8FE0")
+	var cream := Color("#FFF6E0")
+	add_mesh(root, _shield_mesh(1.0, 0.12, 0.03), gold, Vector3.ZERO)
+	add_mesh(root, _shield_mesh(0.84, 0.05, 0.08), blue, Vector3(0.0, 0.0, 0.11))
+	# pata: almofada maior e quatro dedos, achatados sobre o campo
+	add_mesh(root, sphere(0.12), cream, Vector3(0.0, -0.07, SHIELD_PAW_Z), Vector3.ZERO, Vector3(1.15, 0.9, 0.35))
+	for toe: Vector2 in [Vector2(-0.16, 0.06), Vector2(-0.06, 0.14), Vector2(0.06, 0.14), Vector2(0.16, 0.06)]:
+		add_mesh(root, sphere(0.052), cream, Vector3(toe.x, toe.y, SHIELD_PAW_Z), Vector3(0.0, 0.0, -toe.x * 2.0), Vector3(0.9, 1.25, 0.6))
 	return root
+
+
+## Placa em forma de escudo: `size` é a escala do contorno, `depth` a grossura
+## da borda e `bulge` quanto o meio da frente é mais alto que a borda.
+static func _shield_mesh(size: float, depth: float, bulge: float) -> ArrayMesh:
+	var outline := _shield_outline(size)
+	var count := outline.size()
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# frente abaulada, em anéis do meio para a borda
+	tool.set_smooth_group(0)
+	for ring in SHIELD_RINGS:
+		var inner := float(ring) / SHIELD_RINGS
+		var outer := float(ring + 1) / SHIELD_RINGS
+		for i in count:
+			var a := outline[i]
+			var b := outline[(i + 1) % count]
+			var corners: Array[Vector3] = [
+				_shield_point(a, inner, depth, bulge), _shield_point(a, outer, depth, bulge),
+				_shield_point(b, outer, depth, bulge), _shield_point(b, inner, depth, bulge),
+			]
+			if ring > 0:
+				_add_triangle(tool, corners[0], corners[2], corners[3])
+			_add_triangle(tool, corners[0], corners[1], corners[2])
+	# lateral e costas
+	for i in count:
+		var a := outline[i]
+		var b := outline[(i + 1) % count]
+		var front_a := Vector3(a.x, a.y, depth)
+		var front_b := Vector3(b.x, b.y, depth)
+		var back_a := Vector3(a.x, a.y, 0.0)
+		var back_b := Vector3(b.x, b.y, 0.0)
+		tool.set_smooth_group(1)
+		_add_triangle(tool, front_a, back_a, back_b)
+		_add_triangle(tool, front_a, back_b, front_b)
+		tool.set_smooth_group(2)
+		_add_triangle(tool, Vector3.ZERO, back_b, back_a)
+	tool.generate_normals()
+	return tool.commit()
+
+
+## Contorno do escudo no sentido horário (visto de frente): topo levemente
+## curvo, lados retos e a ponta embaixo.
+static func _shield_outline(size: float) -> PackedVector2Array:
+	var right := PackedVector2Array()
+	for i in SHIELD_STEPS:
+		var t := float(i) / SHIELD_STEPS
+		right.append(Vector2(SHIELD_HALF_WIDTH * t, SHIELD_TOP + SHIELD_TOP_DIP * sin(t * PI)))
+	for i in SHIELD_STEPS + 1:
+		var t := float(i) / SHIELD_STEPS
+		var width := SHIELD_HALF_WIDTH * sqrt(1.0 - pow(t, SHIELD_TAPER))
+		right.append(Vector2(width, lerpf(SHIELD_TOP, SHIELD_BOTTOM, t)))
+	var outline := PackedVector2Array()
+	for point in right:
+		outline.append(point * size)
+	# o lado esquerdo espelha o direito, sem repetir o meio do topo e a ponta
+	for i in range(right.size() - 2, 0, -1):
+		outline.append(Vector2(-right[i].x, right[i].y) * size)
+	return outline
+
+
+static func _shield_point(edge: Vector2, ring: float, depth: float, bulge: float) -> Vector3:
+	return Vector3(edge.x * ring, edge.y * ring, depth + bulge * (1.0 - ring * ring))
+
+
+static func _add_triangle(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	for point: Vector3 in [a, b, c]:
+		tool.add_vertex(point)
 
 
 ## Bandeira quadriculada de largada (miniatura da largada turbo).

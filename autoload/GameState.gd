@@ -25,15 +25,24 @@ signal biome_changed(biome: int)
 signal spin_power_changed(active: bool)
 ## A Paçoca começou uma cambalhota do super giro.
 signal spin_started
-## O patinete aguentou uma batida no lugar da Paçoca.
+## O escudo aguentou uma batida no lugar da Paçoca.
 signal shield_used
 ## Mudou o número de vidas da corrida.
 signal lives_changed(lives: int)
 ## A Paçoca bateu mas ainda tem vidas: daqui a RESPAWN_DELAY segundos ela volta
 ## Lives.RESPAWN_BACK metros antes. reason é a mesma de end_run().
 signal life_lost(reason: String, lives_left: int)
+## A Paçoca acertou a caçamba do portal: começou a fase secreta no espaço.
+signal space_entered
+## A fase secreta acabou: chegou ao portal de saída (completed) ou não (reason,
+## como em end_run()). Daqui a pouco ela volta para a cidade.
+signal space_ended(completed: bool, reason: String)
+## Voltou para o ponto da cidade em que estava; já volta a correr.
+signal space_left
+## Metros corridos na fase secreta (inteiros), a cada metro.
+signal space_distance_changed(meters: int)
 
-## RESPAWNING: perdeu uma vida e está esperando para voltar um pouco atrás.
+## RESPAWNING: perdeu uma vida (ou está voltando do espaço) e espera para correr de novo.
 enum State { MENU, RUNNING, PAUSED, GAME_OVER, RESPAWNING }
 
 const START_SPEED := 10.0 ## m/s no início da corrida
@@ -51,6 +60,7 @@ const SPIN_ROLL_TIME := 0.5 ## segundos de cada cambalhota
 const SPIN_DASH_FACTOR := 1.6 ## quanto mais rápido ela avança rolando
 const CHALLENGE_BONUS := 50 ## pontos por palavra certa
 const RESPAWN_DELAY := 1.4 ## segundos mostrando a batida antes de voltar a correr
+const SPACE_RETURN_DELAY := 1.2 ## segundos parada na cidade, ao voltar do espaço, para o jogador se achar
 const RESPAWN_SPEED_FACTOR := 0.85 ## ao voltar depois de perder uma vida, perde 15% da velocidade
 
 var state: State = State.MENU
@@ -87,21 +97,42 @@ var track_start: float = 0.0
 ## só ela, para refazer o trecho depois de perder uma vida não valer de novo.
 var _best_distance := 0.0
 var _resume := false
+## A Paçoca está na fase secreta. A distância da corrida fica parada enquanto
+## isso; os metros de lá contam em space_distance (e valem pontos).
+var in_space := false
+## Já entrou no portal nesta corrida: só dá para entrar uma vez.
+var space_visited := false
+var space_distance: float = 0.0
+## Palavra que estava na tela ao entrar no portal: volta junto com a cidade.
+var _city_challenge: WordBank.Challenge
+var _city_biome: int = PatternGenerator.Biome.CITY
 
 var _autostart := false
 ## Loja ou álbum aberto por cima do menu: Espaço e toques não começam a corrida.
 var menu_overlay := false
 
 
-func _process(delta: float) -> void:
+## Saiu do jogo no meio da corrida (ligação, outra aba, outra janela): pausa.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if state == State.RUNNING:
+			toggle_pause()
+
+
+## No passo da física, como a Paçoca: a distância contada aqui e a que ela anda
+## na pista ficam iguais mesmo quando o aparelho engasga.
+func _physics_process(delta: float) -> void:
 	if state != State.RUNNING:
 		return
-	distance += move_speed() * delta
-	_best_distance = maxf(_best_distance, distance)
 	run_time += delta
-	if int(distance) != _last_meters:
-		_last_meters = int(distance)
-		distance_changed.emit(_last_meters)
+	if in_space:
+		_advance_in_space(delta)
+	else:
+		distance += move_speed() * delta
+		_best_distance = maxf(_best_distance, distance)
+		if int(distance) != _last_meters:
+			_last_meters = int(distance)
+			distance_changed.emit(_last_meters)
 	var new_speed := minf(speed + ACCELERATION * delta, MAX_SPEED)
 	if not is_equal_approx(new_speed, speed):
 		speed = new_speed
@@ -121,6 +152,13 @@ func _process(delta: float) -> void:
 		spin_time_left = maxf(spin_time_left - delta, 0.0)
 		if spin_time_left == 0.0:
 			spin_power_changed.emit(false)
+
+
+func _advance_in_space(delta: float) -> void:
+	var before := int(space_distance)
+	space_distance = minf(space_distance + move_speed() * delta, SpacePath.LENGTH)
+	if int(space_distance) != before:
+		space_distance_changed.emit(int(space_distance))
 
 
 ## Dificuldade de 0 a 1, proporcional à velocidade atual.
@@ -172,7 +210,11 @@ func consume_autostart() -> bool:
 	return value
 
 
+## Biscoito que ainda voava para a Paçoca (ímã) no fim da corrida não conta:
+## o total já foi para o banco.
 func add_coin() -> void:
+	if state != State.RUNNING:
+		return
 	coins += 1
 	coins_changed.emit(coins)
 	_update_score()
@@ -195,7 +237,7 @@ func coin_score() -> int:
 	return ShopCatalog.coin_score(COIN_SCORE, SaveManager.upgrade_level(ShopCatalog.COIN_UPGRADE))
 
 
-## A Paçoca ia bater: se tiver um patinete, ele quebra no lugar dela.
+## A Paçoca ia bater: se tiver um escudo, ele quebra no lugar dela.
 func try_shield() -> bool:
 	if state != State.RUNNING or not SaveManager.use_item(ShopCatalog.SHIELD_ITEM):
 		return false
@@ -285,13 +327,14 @@ func answer_challenge(answered: WordBank.Challenge, correct: bool) -> void:
 	if state != State.RUNNING:
 		return
 	if correct:
-		words_right += 1
-		SaveManager.add_album_word(answered.full_word())
+		if answered.is_word():
+			words_right += 1
+			SaveManager.add_album_word(answered.full_word())
+			words_changed.emit(words_right)
 		_bonus_score += CHALLENGE_BONUS
 		_update_score()
-		words_changed.emit(words_right)
 	challenge_answered.emit(answered, correct)
-	if answered == challenge and correct:
+	if answered == challenge:
 		challenge = null
 
 
@@ -309,26 +352,74 @@ func end_run(reason: String = "crash") -> void:
 	if state != State.RUNNING:
 		return
 	last_end_reason = reason
+	if in_space:
+		# bater no espaço não gasta vida: só acaba a fase secreta
+		_end_space(false, reason)
+		return
 	if lives.lose():
 		_lose_life(reason)
 		return
 	lives_changed.emit(lives.left)
+	_set_state(State.GAME_OVER)
 	_stop_magnet()
 	_stop_boost()
 	_stop_spin()
-	_set_state(State.GAME_OVER)
 	SaveManager.add_coins(coins)
 	words_record = SaveManager.submit_words(words_right)
 	var is_record := SaveManager.submit_score(score)
 	run_ended.emit(score, is_record, reason)
 
 
+## Acertou a caçamba do portal. Devolve se a fase secreta começou.
+func enter_space() -> bool:
+	if state != State.RUNNING or space_visited:
+		return false
+	in_space = true
+	space_visited = true
+	space_distance = 0.0
+	_city_biome = biome
+	_city_challenge = challenge
+	challenge = null
+	space_entered.emit()
+	enter_biome(PatternGenerator.Biome.SPACE)
+	space_distance_changed.emit(0)
+	return true
+
+
+## Chegou ao portal de saída: ganha o capacete de astronauta.
+func finish_space() -> void:
+	if state == State.RUNNING and in_space:
+		_end_space(true, "")
+
+
+func _end_space(completed: bool, reason: String) -> void:
+	_set_state(State.RESPAWNING)
+	space_ended.emit(completed, reason)
+	if completed:
+		SaveManager.unlock_accessory(ShopCatalog.ASTRONAUT_HELMET)
+	else:
+		speed = maxf(START_SPEED, speed * RESPAWN_SPEED_FACTOR)
+		speed_changed.emit(speed)
+		await get_tree().create_timer(RESPAWN_DELAY).timeout
+		if state != State.RESPAWNING or not in_space:
+			return
+	in_space = false
+	challenge = _city_challenge
+	_city_challenge = null
+	space_left.emit()
+	enter_biome(_city_biome)
+	distance_changed.emit(_last_meters)
+	await get_tree().create_timer(SPACE_RETURN_DELAY).timeout
+	if state == State.RESPAWNING and not in_space:
+		_set_state(State.RUNNING)
+
+
 func _lose_life(reason: String) -> void:
+	challenge = null
+	_set_state(State.RESPAWNING)
 	_stop_magnet()
 	_stop_boost()
 	_stop_spin()
-	challenge = null
-	_set_state(State.RESPAWNING)
 	lives_changed.emit(lives.left)
 	life_lost.emit(reason, lives.left)
 	await get_tree().create_timer(RESPAWN_DELAY).timeout
@@ -360,6 +451,10 @@ func _reset() -> void:
 	speed = START_SPEED
 	distance = 0.0
 	_best_distance = 0.0
+	in_space = false
+	_city_challenge = null
+	space_visited = false
+	space_distance = 0.0
 	track_start = 0.0
 	lives.refill()
 	lives_changed.emit(lives.left)
@@ -405,7 +500,7 @@ func _stop_magnet() -> void:
 
 
 func _update_score() -> void:
-	var new_score := int(_best_distance) + coins * coin_score() + _bonus_score
+	var new_score := int(_best_distance) + int(space_distance) + coins * coin_score() + _bonus_score
 	if new_score != score:
 		score = new_score
 		score_changed.emit(score)
