@@ -64,6 +64,13 @@ const ZIPLINE_GRIP := TrackSegment.ZIPLINE_HANG
 const ZIPLINE_POSE := 0.35
 ## Na tirolesa a câmera sobe um pouco, para o cabo não passar rente a ela.
 const ZIPLINE_CAMERA_LIFT := 1.4
+## Prancha: balança de leve na água, vira o bico na troca de faixa e, na rampa,
+## vai por cima da rua, com a inclinação dela.
+const BOARD_BOB := 0.02 ## metros para cima e para baixo
+const BOARD_BOB_SPEED := 3.4
+const BOARD_ROCK := 0.025 ## radianos
+const BOARD_YAW := 1.1 ## quanto o bico vira em relação à inclinação do corpo
+const BOARD_HOP_TIME := 0.12 ## segundos para subir na prancha
 ## Anel de luz no piso, embaixo dela, na fase secreta (lá não tem sombra).
 const HOVER_SIZE := 1.35
 const HOVER_COLOR := Color(0.35, 0.95, 1.0, 0.7)
@@ -98,10 +105,11 @@ var _over_canal := false
 @onready var _magnet_field: Area3D = $MagnetField
 ## Onde o adereço da loja fica preso: acompanha o osso da cabeça.
 var _accessory_mount: Node3D
-## Barquinho e roldana dos trechos especiais (aparecem só enquanto ela usa).
-var _boat: Node3D
+## Prancha e roldana dos trechos especiais (aparecem só enquanto ela usa).
+var _board: Surfboard
 var _pulley: Node3D
 var _riding: StringName = &""
+var _ride_time := 0.0 ## segundos em cima da prancha ou no cabo
 ## Pista da fase secreta, enquanto ela está lá, e o ponto da cidade para voltar.
 var _space: SpaceTrack
 var _city_distance := 0.0
@@ -121,9 +129,9 @@ func _ready() -> void:
 	_build_accessory_mount()
 	SaveManager.accessory_changed.connect(_wear)
 	_wear(SaveManager.accessory)
-	_boat = AccessoryKit.build_boat()
+	_board = Surfboard.new()
 	_pulley = AccessoryKit.build_pulley(ZIPLINE_GRIP)
-	for prop in [_boat, _pulley]:
+	for prop in [_board, _pulley]:
 		prop.hide()
 		add_child(prop)
 	_hover = _build_hover()
@@ -217,7 +225,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("move_right"):
 		_steer(1)
 	elif _riding != &"":
-		return # no barquinho e na tirolesa só dá para trocar de faixa
+		return # na prancha e na tirolesa só dá para trocar de faixa
 	elif event.is_action_pressed("spin"):
 		_start_roll()
 	elif event.is_action_pressed("jump"):
@@ -248,10 +256,12 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_ride()
 	_update_roll()
+	_update_board(delta)
 	var target_yaw := segment.global_rotation.y + segment.path_yaw(distance_on_segment)
 	_yaw = lerp_angle(_yaw, target_yaw, minf(1.0, YAW_SMOOTH * delta))
 	_roll = lerpf(_roll, segment.path_roll(distance_on_segment), minf(1.0, ROLL_SMOOTH * delta))
 	_apply_transform()
+	_update_wake(delta)
 
 
 ## Passa para o próximo segmento quando chega ao fim do atual.
@@ -391,7 +401,7 @@ func _land(ground: float) -> void:
 	_world_y = ground
 	_vertical_speed = 0.0
 	mode = Mode.RUNNING
-	_riding = &"" # caiu no barquinho ou no cabo: _update_ride põe a pose de novo
+	_riding = &"" # caiu na prancha ou no cabo: _update_ride põe a pose de novo
 	if _slide_after_landing:
 		_slide_after_landing = false
 		_start_slide()
@@ -542,6 +552,10 @@ func _die(reason: String) -> void:
 	var start := Vector3.UP * -landing.y
 	_world_y += landing.y
 	landing.y = 0.0
+	if _riding == &"boat":
+		# cai sentada na prancha, que para reta na altura em que boiava
+		landing.y = _board.position.y
+		_board.basis = Basis.IDENTITY
 	_apply_transform()
 	_visual.position = start
 	_crash_tween = create_tween()
@@ -576,7 +590,7 @@ func _start_crash() -> void:
 ## mesmo se bateu no meio de um pulo.
 func _crash_landing(reason: String) -> Vector3:
 	if _riding != &"":
-		return Vector3.ZERO # fica no barquinho ou pendurada na tirolesa
+		return Vector3.ZERO # fica na prancha ou pendurada na tirolesa
 	var back := maxf(0.0, distance_on_segment - KNOCK_BACK)
 	if _space:
 		if reason == "space" or _space.path.is_missing(back, lateral):
@@ -650,13 +664,16 @@ func camera_lift() -> float:
 	return ZIPLINE_CAMERA_LIFT if _riding == &"zipline" else 0.0
 
 
-## Liga o barquinho ou a roldana enquanto a Paçoca está no trecho especial.
+## Liga a prancha ou a roldana enquanto a Paçoca está no trecho especial.
 func _update_ride() -> void:
 	var ride := segment.ride() if segment.is_riding(distance_on_segment) else &""
 	if ride == _riding:
 		return
 	_riding = ride
-	_boat.visible = ride == &"boat"
+	_board.visible = ride == &"boat"
+	_ride_time = 0.0
+	if not _rolling:
+		_reset_visual()
 	_pulley.visible = ride == &"zipline"
 	if mode == Mode.SLIDING:
 		_end_slide()
@@ -670,3 +687,36 @@ func _update_ride() -> void:
 		_:
 			if mode == Mode.RUNNING:
 				_play(ANIM_RUN)
+
+
+## Prancha e Paçoca se mexem juntas: balanço, bico na troca de faixa e a
+## inclinação da rampa. No ar, a prancha espera por ela na água.
+func _update_board(delta: float) -> void:
+	if _riding == &"boat":
+		_ride_time += delta
+		var on_ramp := segment.board_ramp(distance_on_segment)
+		var float_amount := 1.0 - on_ramp
+		var swing := _ride_time * BOARD_BOB_SPEED
+		var pitch := segment.special_slope(distance_on_segment) + sin(swing * 0.8) * BOARD_ROCK * float_amount
+		var tilt := _lean + sin(swing * 0.6) * BOARD_ROCK * float_amount
+		var height := on_ramp * Surfboard.THICKNESS + (sin(swing) * BOARD_BOB + _canal_water_y() - _canal_top()) * float_amount
+		var pose := Transform3D(Basis.from_euler(Vector3(pitch, _lean * BOARD_YAW, tilt)), Vector3.UP * height)
+		_board.transform = pose.translated(Vector3.UP * (segment.ground_world_y(distance_on_segment, lateral) - _world_y))
+		pose.origin.y *= minf(1.0, _ride_time / BOARD_HOP_TIME)
+		_visual.transform = pose
+
+
+## A espuma fica na água, embaixo da prancha: só depois de a Paçoca andar.
+func _update_wake(delta: float) -> void:
+	var on_water := _riding == &"boat" and segment.is_on_water(distance_on_segment)
+	_board.update_wake(on_water, _canal_water_y() if on_water else 0.0, GameState.move_speed() * delta)
+
+
+## Topo da água do canal, no mundo.
+func _canal_top() -> float:
+	return segment.global_position.y + TrackSegment.CANAL_WATER_TOP
+
+
+## Altura da água que se vê: nos trechos baixos, a do rio do fundo cobre a do canal.
+func _canal_water_y() -> float:
+	return maxf(_canal_top(), BACKDROP.RIVER_LEVEL)

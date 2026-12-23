@@ -88,7 +88,7 @@ func _fill_ahead() -> void:
 			continue
 		var same_biome := PatternGenerator.biome_at(_track_length) == PatternGenerator.biome_at(_track_length + TrackSegment.SPECIAL_LENGTH)
 		if _generator.roll_special(_last_kind, _track_length, same_biome):
-			# barquinho ou tirolesa, e uma reta vazia para voltar a correr
+			# prancha ou tirolesa, e uma reta vazia para voltar a correr
 			_append(PatternGenerator.Segment.SPECIAL, false)
 			_append(PatternGenerator.Segment.STRAIGHT, true)
 			continue

@@ -8,7 +8,7 @@ extends RefCounted
 
 ## PIT: buraco no chão de uma faixa só (pular por cima).
 enum Obstacle { NONE, LOW, HIGH, BLOCK, CART, PIT }
-## SPECIAL: trecho especial (barquinho no canal do calçadão, tirolesa na floresta).
+## SPECIAL: trecho especial (prancha no canal do calçadão, tirolesa na floresta).
 enum Segment { STRAIGHT, RAMP_UP, RAMP_DOWN, CORNER_LEFT, CORNER_RIGHT, GAP, CURVE_LEFT, CURVE_RIGHT, SPECIAL }
 
 const LANES := 3
