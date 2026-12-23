@@ -3,7 +3,7 @@ extends CanvasLayer
 ## e mensagens de início e fim.
 ## Só lê o GameState e o SaveManager pelos sinais.
 
-const MSG_MENU := "Paçoca Adventure\n\nToque em Jogar ou aperte Espaço para correr\n\nDeslize para os lados: troca de faixa e vira nas curvas\nPara cima: pula · Para baixo: desliza\nPegou a maçã? Toque para o super giro!\n\nComplete a palavra: passe pelo portão com a letra certa!"
+const MSG_MENU := "Paçoca Adventure\n\nToque em Jogar ou aperte Espaço para correr\n\nDeslize para os lados: troca de faixa e vira nas curvas\nPara cima: pula · Para baixo: desliza\nCada maçã guarda um super giro: toque para usar!\n\nComplete a palavra: passe pelo portão com a letra certa!"
 const MSG_PAUSED := "Pausado\n\nToque em II ou aperte Esc para continuar"
 const MSG_GAME_OVER := "%s\n%s\n\nPontos: %d · Recorde: %d\nDistância: %d m%s\n\nToque em Jogar ou aperte Espaço para correr de novo"
 const SPEED_LINES_FADE := 0.35 ## segundos para os riscos do turbo aparecerem ou sumirem
@@ -16,7 +16,8 @@ const MSG_TOAST_SHIELD := "O escudo salvou a Paçoca!"
 const MSG_TOAST_SHIELD_GOT := "Pegou um escudo!"
 const MSG_TOAST_SHIELD_FULL := "Você já tem %d escudos, o máximo!"
 const MSG_TOAST_TURBO := "Largada turbo!"
-const MSG_TOAST_SPIN := "Super giro! Toque para rolar"
+const MSG_TOAST_SPIN := "Super giro guardado! Toque para usar"
+const MSG_SPIN_COUNT := "× %d"
 const MSG_LIFE_LOST := "%s\n\nPerdeu uma vida!\n%s\n\nVoltando um pouquinho..."
 const MSG_SPACE_ENTER := "Fase secreta!"
 const MSG_SPACE_DISTANCE := "%d/%d m"
@@ -77,7 +78,7 @@ const END_REASONS := {
 @onready var _boost_pill: PanelContainer = %BoostPill
 @onready var _boost_bar: ProgressBar = %BoostBar
 @onready var _spin_pill: PanelContainer = %SpinPill
-@onready var _spin_bar: ProgressBar = %SpinBar
+@onready var _spin_count: Label = %SpinCount
 @onready var _speed_lines: ColorRect = %SpeedLines
 @onready var _rain: ColorRect = %Rain
 @onready var _words_label: Label = %WordsLabel
@@ -114,7 +115,8 @@ func _ready() -> void:
 	GameState.run_ended.connect(_on_run_ended)
 	GameState.magnet_changed.connect(_on_magnet_changed)
 	GameState.boost_changed.connect(_on_boost_changed)
-	GameState.spin_power_changed.connect(_on_spin_power_changed)
+	GameState.spin_charges_changed.connect(_on_spin_charges_changed)
+	GameState.spin_charge_added.connect(_show_toast.bind(MSG_TOAST_SPIN))
 	(_speed_lines.material as ShaderMaterial).set_shader_parameter(&"intensity", 0.0)
 	(_rain.material as ShaderMaterial).set_shader_parameter(&"intensity", 0.0)
 	GameState.biome_changed.connect(_on_biome_changed)
@@ -159,8 +161,6 @@ func _process(_delta: float) -> void:
 		_magnet_bar.value = GameState.magnet_time_left / GameState.magnet_duration()
 	if _boost_pill.visible:
 		_boost_bar.value = GameState.boost_time_left / GameState.boost_duration()
-	if _spin_pill.visible:
-		_spin_bar.value = GameState.spin_time_left / GameState.SPIN_POWER_DURATION
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -202,10 +202,9 @@ func _on_magnet_changed(active: bool) -> void:
 	_magnet_pill.visible = active
 
 
-func _on_spin_power_changed(active: bool) -> void:
-	_spin_pill.visible = active
-	if active:
-		_show_toast(MSG_TOAST_SPIN)
+func _on_spin_charges_changed(charges: int) -> void:
+	_spin_pill.visible = charges > 0
+	_spin_count.text = MSG_SPIN_COUNT % charges
 
 
 func _on_boost_changed(active: bool) -> void:

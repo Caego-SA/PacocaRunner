@@ -21,8 +21,10 @@ signal words_changed(words_right: int)
 signal distance_changed(meters: int)
 ## A Paçoca entrou em outro cenário (PatternGenerator.Biome).
 signal biome_changed(biome: int)
-## O super giro da maçã ligou (true) ou acabou (false).
-signal spin_power_changed(active: bool)
+## Mudou quantos super giros a Paçoca tem guardados.
+signal spin_charges_changed(charges: int)
+## Pegou uma maçã: mais um super giro guardado.
+signal spin_charge_added
 ## A Paçoca começou uma cambalhota do super giro.
 signal spin_started
 ## O escudo aguentou uma batida no lugar da Paçoca.
@@ -55,9 +57,9 @@ const STUMBLE_SLOWDOWN := 0.85 ## o tropeço tira 15% da velocidade
 const MAGNET_DURATION := 8.0 ## segundos que o ímã de petiscos dura (sem melhoria)
 const BOOST_DURATION := 5.0 ## segundos de supervelocidade da cenoura (sem melhoria)
 const BOOST_SPEED_FACTOR := 2.0 ## quanto mais rápido a Paçoca corre com a cenoura
-## Maçã: por SPIN_POWER_DURATION segundos, cada toque faz a Paçoca dar uma
-## cambalhota rápida para frente que destrói o obstáculo em que ela encostar.
-const SPIN_POWER_DURATION := 12.0
+## Maçã: cada uma guarda um super giro. Quando o jogador quiser, um toque gasta
+## um giro e a Paçoca dá uma cambalhota rápida para frente que destrói o
+## obstáculo em que ela encostar.
 const SPIN_ROLL_TIME := 0.5 ## segundos de cada cambalhota
 const SPIN_DASH_FACTOR := 1.6 ## quanto mais rápido ela avança rolando
 const CHALLENGE_BONUS := 50 ## pontos por palavra certa
@@ -76,8 +78,8 @@ var last_end_reason: String = ""
 var magnet_time_left: float = 0.0
 ## Segundos restantes da supervelocidade da cenoura (0 = desligada).
 var boost_time_left: float = 0.0
-## Segundos restantes do super giro da maçã (0 = desligado).
-var spin_time_left: float = 0.0
+## Super giros guardados (um por maçã), gastos um por toque.
+var spin_charges: int = 0
 ## Segundos restantes da cambalhota em andamento (0 = não está rolando).
 var roll_time_left: float = 0.0
 ## Desafio de ortografia na tela (WordBank.Challenge), ou null.
@@ -150,10 +152,6 @@ func _physics_process(delta: float) -> void:
 			boost_changed.emit(false)
 	if roll_time_left > 0.0:
 		roll_time_left = maxf(roll_time_left - delta, 0.0)
-	if spin_time_left > 0.0:
-		spin_time_left = maxf(spin_time_left - delta, 0.0)
-		if spin_time_left == 0.0:
-			spin_power_changed.emit(false)
 
 
 func _advance_in_space(delta: float) -> void:
@@ -271,10 +269,6 @@ func activate_boost() -> void:
 		boost_changed.emit(true)
 
 
-func is_spin_power_active() -> bool:
-	return spin_time_left > 0.0
-
-
 func is_rolling() -> bool:
 	return roll_time_left > 0.0
 
@@ -284,20 +278,21 @@ func roll_progress() -> float:
 	return 1.0 - roll_time_left / SPIN_ROLL_TIME
 
 
-## Pegou a maçã: super giro por SPIN_POWER_DURATION segundos (outra renova o tempo).
-func activate_spin_power() -> void:
-	var was_active := is_spin_power_active()
-	spin_time_left = SPIN_POWER_DURATION
-	if not was_active:
-		spin_power_changed.emit(true)
+## Pegou a maçã: guarda mais um super giro, sem prazo para usar.
+func add_spin_charge() -> void:
+	spin_charges += 1
+	spin_charge_added.emit()
+	spin_charges_changed.emit(spin_charges)
 
 
-## O jogador tocou na tela: começa uma cambalhota, se o super giro estiver
-## ligado e ela não estiver no meio de outra. Devolve se começou.
+## O jogador tocou na tela: gasta um super giro e começa a cambalhota, se
+## tiver algum guardado e ela não estiver no meio de outra. Devolve se começou.
 func start_roll() -> bool:
-	if state != State.RUNNING or not is_spin_power_active() or is_rolling():
+	if state != State.RUNNING or spin_charges <= 0 or is_rolling():
 		return false
+	spin_charges -= 1
 	roll_time_left = SPIN_ROLL_TIME
+	spin_charges_changed.emit(spin_charges)
 	spin_started.emit()
 	return true
 
@@ -426,7 +421,7 @@ func _lose_life(reason: String) -> void:
 	_set_state(State.RESPAWNING)
 	_stop_magnet()
 	_stop_boost()
-	_stop_spin()
+	_stop_spin(false)
 	lives_changed.emit(lives.left)
 	life_lost.emit(reason, lives.left)
 	await get_tree().create_timer(RESPAWN_DELAY).timeout
@@ -493,11 +488,13 @@ func _stop_boost() -> void:
 		boost_changed.emit(false)
 
 
-func _stop_spin() -> void:
+## Para a cambalhota em andamento. Com clear_charges, joga fora os giros
+## guardados (fim e começo da corrida); ao perder uma vida eles ficam.
+func _stop_spin(clear_charges: bool = true) -> void:
 	roll_time_left = 0.0
-	if is_spin_power_active():
-		spin_time_left = 0.0
-		spin_power_changed.emit(false)
+	if clear_charges and spin_charges > 0:
+		spin_charges = 0
+		spin_charges_changed.emit(spin_charges)
 
 
 func _stop_magnet() -> void:
