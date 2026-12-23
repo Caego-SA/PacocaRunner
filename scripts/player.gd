@@ -34,14 +34,14 @@ const TURN_EARLY := 8.0 ## metros antes do centro da curva em que já dá para v
 const WALL_MARGIN := 0.6 ## distância da casa do fundo em que conta a batida
 const YAW_SMOOTH := 12.0 ## suavização do giro na curva
 const ROLL_SMOOTH := 8.0 ## suavização da inclinação lateral
-const FALL_DEATH_DEPTH := 2.0 ## metros abaixo da rua para contar a queda
+const FALL_DEATH_DEPTH := 2.0 ## metros abaixo do piso do espaço para contar a queda (na rua, é a água)
 const EDGE_TOLERANCE := 0.4 ## degrau máximo ao pousar na borda do canal
 const SIDE_HIT_MARGIN := 0.5 ## distância lateral que separa raspão de batida de frente
 ## Batida: um pulinho para trás e cai sentada e tonta, sempre de costas para a câmera.
 const KNOCK_TIME := 0.33 ## o mesmo tempo que a animação leva para encostar no chão
 const KNOCK_BACK := 0.75 ## metros para trás, para não ficar dentro do obstáculo
 const KNOCK_HOP := 0.45 ## altura do pulinho
-const WATER_TOP := 0.1 - TrackSegment.WATER_DEPTH ## topo da água do canal, a partir da rua
+const WATER_TOP := TrackSegment.WATER_THICKNESS / 2.0 - TrackSegment.WATER_DEPTH ## topo da água do canal, a partir da rua
 const WATER_SINK := 0.15 ## no canal, senta com a água na barriga
 const BACKDROP := preload("res://scripts/backdrop.gd")
 ## Buraco: ela mergulha até o fundo e aparece de novo com a cabeça para fora.
@@ -304,7 +304,7 @@ func _update_vertical(delta: float) -> void:
 			_vertical_speed -= GRAVITY * delta
 			_world_y += _vertical_speed * delta
 			if is_nan(ground):
-				if _world_y < base - FALL_DEATH_DEPTH:
+				if _world_y < base + (-FALL_DEATH_DEPTH if _space else WATER_TOP):
 					_die("space" if _space else "fall")
 			elif _world_y <= ground:
 				# o degrau só mata na borda do canal: na rampa é só pousar
@@ -533,6 +533,8 @@ func _reset_visual() -> void:
 
 
 func _die(reason: String) -> void:
+	# na queda, a altura deste passo ainda não chegou ao nó, e o pouso é medido a partir dele
+	_apply_transform()
 	_start_crash()
 	var landing := _crash_landing(reason)
 	# na tirolesa ela continua pendurada, sem o pulinho
